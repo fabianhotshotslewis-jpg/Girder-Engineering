@@ -121,3 +121,6 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 @media (max-width:520px){.uconv{grid-template-columns:1fr}.uconv .btn{margin:0 0 6px;justify-self:start}}
 
 .udim{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+
+.syncpill{background:#15803D!important;font-size:12px!important;padding:7px 10px!important}
+.synccode{font:800 28px/1.2 Consolas,monospace;letter-spacing:3px;background:var(--navy);color:#fff;border-radius:10px;padding:10px 14px;display:inline-block;margin-bottom:6px}

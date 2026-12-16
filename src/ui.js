@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.4.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -21,7 +21,91 @@ let backupTimer = null;
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Could not save: storage is full.'); }
   if (window.girderDesktop) { clearTimeout(backupTimer); backupTimer = setTimeout(() => autoBackup(), 20000); }
+  syncSoon();
 }
+function markDeleted(id) { DB.deleted = (DB.deleted || []).filter((x) => x.id !== id).concat([{ id, at: new Date().toISOString() }]).slice(-2000); }
+
+// ---------------------------------------------------------------- cloud sync (shared PROMETHEUS cloud database, own key)
+const SB_URL = 'https://pzpebnbnuqfoyvdxsikt.supabase.co', SB_KEY = 'sb_publishable_A_JDa9bNOb2Taqx7F0OHlA_pDlfMwU6', SB_TABLE = 'prometheus_workspaces';
+const SYNC_KEY = 'girder.sync';
+function syncCfg() { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) { return {}; } }
+function syncSet(o) { const c = Object.assign(syncCfg(), o); try { localStorage.setItem(SYNC_KEY, JSON.stringify(c)); } catch (e) { /* ignore */ } return c; }
+function newSyncCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; const r = new Uint32Array(8); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(r) : r.forEach((x, i) => { r[i] = Math.random() * 1e9; }); r.forEach((x) => { s += A[x % A.length]; }); return s.slice(0, 4) + '-' + s.slice(4); }
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{4})(.{4}).*$/, '$1-$2');
+let syncState = { status: 'off', at: null, busy: false, err: '' }, syncTimer = null, syncAgain = false;
+function syncSoon() { if (!syncCfg().code) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 2500); }
+async function sbGet(code) {
+  const r = await fetch(SB_URL + '/rest/v1/' + SB_TABLE + '?select=data,updated_at&code=eq.' + encodeURIComponent('girder:' + code), { headers: { apikey: SB_KEY, Accept: 'application/json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error('cloud ' + r.status);
+  const a = await r.json(); return a && a[0] ? a[0].data : null;
+}
+async function sbPut(code, data) {
+  const r = await fetch(SB_URL + '/rest/v1/' + SB_TABLE + '?on_conflict=code', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ code: 'girder:' + code, data, updated_at: new Date().toISOString() }]) });
+  if (!r.ok) throw new Error('cloud ' + r.status);
+}
+const newer = (a, b) => String(a || '') >= String(b || '');
+// Merge two copies: projects and calculations by id, newest edit wins; deletions win over older edits
+function mergeDB(local, remote) {
+  if (!remote || !Array.isArray(remote.projects)) return local;
+  const del = {};
+  (local.deleted || []).concat(remote.deleted || []).forEach((d) => { if (!del[d.id] || d.at > del[d.id]) del[d.id] = d.at; });
+  const alive = (x) => !(del[x.id] && del[x.id] >= String(x.updated || x.created || ''));
+  const byId = {};
+  for (const p of (remote.projects || []).concat(local.projects || [])) {
+    const q = byId[p.id];
+    if (!q) { byId[p.id] = JSON.parse(JSON.stringify(p)); continue; }
+    const base = newer(p.updated, q.updated) ? JSON.parse(JSON.stringify(p)) : q;
+    const other = base === q ? p : q;
+    const cs = {};
+    for (const c of (other.calcs || []).concat(base.calcs || [])) { if (!cs[c.id] || newer(c.updated, cs[c.id].updated)) cs[c.id] = c; }
+    base.calcs = Object.values(cs);
+    base.seq = base.seq || {};
+    for (const [k, v] of Object.entries(other.seq || {})) base.seq[k] = Math.max(base.seq[k] || 0, v);
+    byId[p.id] = base;
+  }
+  const projects = Object.values(byId).filter(alive).map((p) => Object.assign(p, { calcs: (p.calcs || []).filter(alive) }));
+  return Object.assign({}, local, { projects, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+}
+async function syncNow(manual) {
+  const code = syncCfg().code;
+  if (!code) return;
+  if (syncState.busy) { syncAgain = true; return; }
+  if (!navigator.onLine) { syncState.status = 'offline'; paintSync(); return; }
+  syncState.busy = true; syncState.status = 'syncing'; paintSync();
+  try {
+    load();
+    const remote = await sbGet(code);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.deleted || []);
+    const merged = mergeDB(DB, remote);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.deleted || []);
+    DB = merged;
+    try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
+    syncSet({ last: new Date().toISOString() });
+    if (changedHere && canRerender()) render(); else paintSync();
+    if (manual) toast('Synced');
+  } catch (e) {
+    syncState = { status: 'error', at: syncState.at, busy: false, err: String(e && e.message || e) };
+    paintSync();
+    if (manual) toast('Could not reach the cloud — your work is safe on this device');
+  }
+  if (syncAgain) { syncAgain = false; syncSoon(); }
+}
+function canRerender() { const a = document.activeElement; return !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !document.querySelector('.modal-bg'); }
+function paintSync() {
+  const el = document.getElementById('syncpill'); if (!el) return;
+  const c = syncCfg();
+  if (!c.code) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  const t = syncState.at ? syncState.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  const m = { syncing: ['☁ Syncing…', '#1D4ED8'], ok: ['☁ Synced ' + t, '#15803D'], offline: ['☁ Offline — saved here', '#64748B'], error: ['☁ Sync failed — saved here', '#DC2626'], off: ['☁ Sync on', '#15803D'] }[syncState.status] || ['☁', '#64748B'];
+  el.textContent = m[0]; el.style.background = m[1];
+}
+window.addEventListener('online', () => syncSoon());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
 async function autoBackup() {
   if (!window.girderDesktop) return null;
   try { const info = await window.girderDesktop.getBackupInfo(); if (!info.folder) return null; return await window.girderDesktop.writeBackup(JSON.stringify(DB, null, 1)); } catch (e) { return null; }
@@ -522,8 +606,9 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
+  paintSync();
 }
 const LOGO = '<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#EA580C"/><path d="M14 14h36v8H37v20h13v8H14v-8h13V22H14z" fill="#fff"/></svg>';
 
@@ -553,7 +638,13 @@ function firstRun() {
     '<label class="f"><span>Your name</span><input id="fn" placeholder="e.g. Fabian Lewis"></label>' +
     '<label class="f"><span>Your role</span><input id="fr" placeholder="e.g. Project Manager"></label>' +
     '<label class="f"><span>Bar sizes</span><select id="fb"><option value="metric">Metric (10, 12, 16 mm …)</option><option value="imperial">Imperial (#3, #4, #5 …)</option></select></label>' +
-    '<button class="btn" id="go">Start</button></div>');
+    '<button class="btn" id="go">Start</button>' +
+    '<div style="border-top:1px solid #CBD5E1;margin-top:18px;padding-top:14px"><b>Already use GIRDER on another device?</b><p class="muted" style="margin:4px 0 8px">Enter the sync code from Settings on that device to bring your projects here.</p><div class="row"><input id="fsc" placeholder="e.g. K7QM-3XPA" style="max-width:200px;text-transform:uppercase"><button class="btn sec" id="fcon">Connect</button></div></div></div>');
+  $('#fcon').onclick = async () => {
+    const code = normCode($('#fsc').value); if (code.length !== 9) { toast('Enter the 8-character sync code'); return; }
+    try { toast('Connecting…'); const remote = await sbGet(code); if (!remote) { toast('No projects found for that code'); return; } syncSet({ code }); DB = mergeDB(DB, remote); if (!DB.settings.name) { DB.settings.name = $('#fn').value.trim() || 'GIRDER user'; DB.settings.role = $('#fr').value.trim(); } localStorage.setItem(KEY, JSON.stringify(DB)); syncState.status = 'ok'; syncState.at = new Date(); toast('Connected — ' + DB.projects.length + ' projects'); render(); }
+    catch (e) { toast('Could not reach the cloud. Check the internet connection.'); }
+  };
   $('#go').onclick = () => {
     const n = $('#fn').value.trim(); if (!n) { toast('Enter your name'); return; }
     DB.settings.name = n; DB.settings.role = $('#fr').value.trim(); DB.settings.bars = $('#fb').value; save(); render();
@@ -617,7 +708,7 @@ function viewProjectForm(P) {
       });
     } else doSave();
   };
-  if (P) $('#del').onclick = () => confirmBox('Delete <b>' + esc(P.name) + '</b> and all ' + P.calcs.length + ' calculations? This cannot be undone.', 'Delete', () => { DB.projects = DB.projects.filter((x) => x !== P); save(); go('#/'); });
+  if (P) $('#del').onclick = () => confirmBox('Delete <b>' + esc(P.name) + '</b> and all ' + P.calcs.length + ' calculations? This cannot be undone.', 'Delete', () => { DB.projects = DB.projects.filter((x) => x !== P); markDeleted(P.id); save(); go('#/'); });
 }
 
 // ---------------------------------------------------------------- project overview
@@ -921,7 +1012,7 @@ function bindSignoff(P, c) {
     Object.assign(c, { status: st, checkedBy: $('#cb').value.trim(), signedBy: $('#sb').value.trim(), regNo: $('#rn').value.trim(), signedDate: $('#sd').value || (st === 'Signed off' ? today() : ''), notes: $('#nt').value.trim(), updated: new Date().toISOString() });
     save(); toast('Sign-off saved'); render();
   };
-  $('#dl').onclick = () => confirmBox('Delete ' + esc(c.ref) + ' — ' + esc(c.name) + '?', 'Delete', () => { P.calcs = P.calcs.filter((x) => x !== c); save(); go('#/p/' + P.id); });
+  $('#dl').onclick = () => confirmBox('Delete ' + esc(c.ref) + ' — ' + esc(c.name) + '?', 'Delete', () => { P.calcs = P.calcs.filter((x) => x !== c); markDeleted(c.id); P.updated = new Date().toISOString(); save(); go('#/p/' + P.id); });
 }
 
 // ---------------------------------------------------------------- compare (information only)
@@ -1007,11 +1098,13 @@ function viewSettings() {
     '<label class="f"><span>Bar sizes for new calculations</span><select id="sbz"><option value="metric"' + (S.bars !== 'imperial' ? ' selected' : '') + '>Metric (10, 12, 16 mm …)</option><option value="imperial"' + (S.bars === 'imperial' ? ' selected' : '') + '>Imperial (#3, #4, #5 …)</option></select></label>' +
     '<button class="btn" id="ss">Save</button></div>' +
     '<div class="card"><h2>Backup</h2><p class="muted">Your projects are kept on this device. Export a backup file regularly, or set an automatic backup folder in the Windows app.</p><div class="row"><button class="btn sec" id="ex">Export backup</button><label class="btn light" style="cursor:pointer">Import backup<input type="file" id="im" accept=".json" style="display:none"></label></div><div id="auto"></div></div>' +
+    '<div class="card"><h2>Cloud sync</h2><div id="syncbox"></div></div>' +
     '<div class="card"><h2>Updates</h2><p>Version <b>' + APP_VERSION + '</b></p><div id="upd"></div></div></div>' +
     '<div class="card manual" id="manual"><h2>User manual</h2>' + MANUAL + '</div>';
   shell('settings', h);
   $('#ss').onclick = () => { S.name = $('#sn').value.trim() || S.name; S.role = $('#sr').value.trim(); S.bars = $('#sbz').value; save(); toast('Settings saved'); };
   $('#ex').onclick = () => download('GIRDER-backup-' + today() + '.json', JSON.stringify(DB, null, 1));
+  paintSyncBox();
   $('#im').onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
     const rd = new FileReader();
@@ -1036,6 +1129,32 @@ function viewSettings() {
   } else {
     $('#upd').innerHTML = '<p class="muted">The web and phone versions load the newest version each time they open with a signal.</p><button class="btn light" id="un">Reload now</button>';
     $('#un').onclick = () => location.reload();
+  }
+}
+
+function paintSyncBox() {
+  const box = document.getElementById('syncbox'); if (!box) return;
+  const c = syncCfg();
+  if (c.code) {
+    box.innerHTML = '<p class="muted" style="margin-top:0">Projects and calculations on this device are kept in step with every device that uses this code.</p>' +
+      '<div class="synccode">' + esc(c.code) + '</div>' +
+      '<p class="muted">Last synced: ' + (c.last ? fmtDate(c.last) + ' ' + new Date(c.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'not yet') + (syncState.status === 'error' ? ' · <b style="color:#DC2626">last try failed</b>' : '') + '</p>' +
+      '<div class="row"><button class="btn sec" id="syn">Sync now</button><button class="btn light" id="sycopy">Copy code</button><button class="btn light" id="syoff">Stop syncing on this device</button></div>' +
+      info('How to add another device', 'On the other device (phone, laptop or the Windows app), open GIRDER, go to Settings → Cloud sync → <b>Connect with a code</b> and type this code. On a new install you can also enter it on the first screen. Projects from both devices are combined; where the same calculation was changed on both, the most recent change is kept. Keep the code private: anyone with it can see and change these projects.');
+    $('#syn').onclick = () => syncNow(true).then(paintSyncBox);
+    $('#sycopy').onclick = () => { try { navigator.clipboard.writeText(c.code); toast('Code copied'); } catch (e) { toast(c.code); } };
+    $('#syoff').onclick = () => confirmBox('Stop syncing on this device? Your projects stay here; other devices keep syncing with each other.', 'Stop syncing', () => { syncSet({ code: '' }); syncState.status = 'off'; paintSync(); paintSyncBox(); });
+  } else {
+    box.innerHTML = '<p class="muted" style="margin-top:0">Keep your projects in step between your phone and your computer. Turn sync on here, then connect the other device with the code.</p>' +
+      '<div class="row" style="margin-bottom:12px"><button class="btn" id="syon">Turn on sync</button></div>' +
+      '<b>Connect with a code</b><div class="row" style="margin-top:6px"><input id="sycode" placeholder="e.g. K7QM-3XPA" style="max-width:200px;text-transform:uppercase"><button class="btn sec" id="sycon">Connect</button></div>' +
+      info('About sync', 'Your projects are saved to the same cloud database as PROMETHEUS, under their own sync code. Each device keeps a full copy, so GIRDER still works without a signal and catches up when it is back online.');
+    $('#syon').onclick = async () => { const code = newSyncCode(); syncSet({ code }); await syncNow(true); paintSyncBox(); };
+    $('#sycon').onclick = async () => {
+      const code = normCode($('#sycode').value); if (code.length !== 9) { toast('Enter the 8-character sync code'); return; }
+      try { const remote = await sbGet(code); if (!remote) { toast('No projects found for that code'); return; } syncSet({ code }); await syncNow(true); paintSyncBox(); }
+      catch (e) { toast('Could not reach the cloud. Check the internet connection.'); }
+    };
   }
 }
 
@@ -1135,6 +1254,13 @@ const MANUAL = `
 <li><b>Shapes</b>: areas, perimeters and volumes of common shapes.</li></ul>
 <p>Any box that takes a number also takes a sum, such as 0.9*2.1. The calculator remembers what you last entered on each tab.</p>
 </div></details>
+<details class="info"><summary>Sync between your phone and computer</summary><div>
+<ol><li>On the device that has your projects, open <b>Settings → Cloud sync</b> and choose <b>Turn on sync</b>. A sync code appears, such as K7QM-3XPA.</li>
+<li>On the other device, open <b>Settings → Cloud sync</b>, type the code under <b>Connect with a code</b> and choose <b>Connect</b>. On a new install you can enter the code on the first screen instead.</li></ol>
+<p>From then on, changes are sent a few seconds after you make them, and each device checks for changes from the others when it opens, every minute while it is open, and when the signal comes back. The cloud badge at the top shows when the last sync happened.</p>
+<p>Each device keeps its own full copy, so GIRDER works without a signal. Projects from all devices are combined; if the same calculation is changed on two devices, the most recent change is kept. A deleted project or calculation is removed on every device.</p>
+<p>Keep the code private: anyone with it can see and change your projects. <b>Stop syncing on this device</b> keeps the projects on that device and stops it syncing.</p>
+</div></details>
 <details class="info"><summary>Backups and updates</summary><div>
 <p>Projects are kept on the device you use. Choose <b>Export backup</b> in Settings to save a backup file, and <b>Import backup</b> to restore one. In the Windows app you can choose a folder, for example inside Google Drive, for automatic dated backups.</p>
 <p>The Windows app checks for a new version when it opens and every 30 minutes, then asks you to reload. Your projects stay as they are when the app updates.</p>
@@ -1144,5 +1270,6 @@ const MANUAL = `
 // ---------------------------------------------------------------- start
 load();
 render();
+setTimeout(() => syncNow(), 800);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
