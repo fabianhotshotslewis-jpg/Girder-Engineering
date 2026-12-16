@@ -1120,7 +1120,8 @@ const MANUAL = `
 <p>GIRDER is a calculation aid. Final designs must be signed off by a registered engineer.</p>
 </div></details>
 <details class="info"><summary>Sending results to your other apps</summary><div>
-<p>On a project's overview, <b>Export summary</b> saves a file listing every current calculation with its result, status and sign-off, for PROMETHEUS. <b>Export quantities</b> saves a spreadsheet (CSV) of the reinforcement by bar size from the bar schedules and the earthworks volumes from cut and fill, for pricing in TALLYMARK.</p>
+<p>On a project's overview, <b>Export summary</b> saves a file listing every current calculation with its result, status and sign-off. In PROMETHEUS, open the project's <b>Engineering</b> tab and click <b>Import from GIRDER</b> to bring it in.</p>
+<p><b>Export quantities</b> saves a spreadsheet (CSV) of the reinforcement by bar size from the bar schedules and the earthworks volumes from cut and fill. In the TALLYMARK bill, click <b>Import GIRDER quantities</b> and choose the file; the quantities go into an <b>Engineering quantities</b> section ready to price. TALLYMARK also accepts the summary file.</p>
 </div></details>
 <details class="info"><summary>Backups and updates</summary><div>
 <p>Projects are kept on the device you use. Choose <b>Export backup</b> in Settings to save a backup file, and <b>Import backup</b> to restore one. In the Windows app you can choose a folder, for example inside Google Drive, for automatic dated backups.</p>
