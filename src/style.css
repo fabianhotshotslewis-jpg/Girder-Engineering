@@ -124,3 +124,26 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 
 .syncpill{background:#15803D!important;font-size:12px!important;padding:7px 10px!important}
 .synccode{font:800 28px/1.2 Consolas,monospace;letter-spacing:3px;background:var(--navy);color:#fff;border-radius:10px;padding:10px 14px;display:inline-block;margin-bottom:6px}
+
+.ghome{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:0 0 18px}
+.ghbtn{display:flex;flex-direction:column;gap:4px;background:var(--navy);color:#fff;text-decoration:none;border-radius:12px;padding:14px 16px;border-bottom:4px solid var(--orange)}
+.ghbtn b{font-size:16px}.ghbtn span{font-size:13px;color:#CBD5E1}
+.ghbtn:hover{background:var(--navy2)}
+.gstep{display:flex;gap:14px;align-items:flex-start}
+.gnum{flex:0 0 34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
+.gstep.done .gnum{background:var(--ok)}
+.gchoices{display:flex;flex-wrap:wrap;gap:8px}
+.gch{border:2px solid var(--line);background:#fff;border-radius:10px;padding:10px 13px;font-weight:600;cursor:pointer;text-align:left;color:var(--ink)}
+.gch.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.gpats{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.gpat{border:2px solid var(--line);background:#fff;border-radius:12px;padding:8px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left;color:var(--ink);font-weight:600;font-size:13.5px}
+.gpat.on{border-color:var(--orange);box-shadow:0 0 0 3px #FDBA74}
+.sk{width:100%;height:auto;background:#F8FAFC;border-radius:8px}
+.gsev{color:#fff;font-weight:800;border-radius:999px;padding:6px 14px;font-size:15px}
+.gresult p,.gresult li{font-size:15px}
+.gdcard{text-decoration:none;color:var(--ink);border-left:6px solid var(--orange)}
+.gdcard:hover{border-left-color:var(--navy)}
+.gsite{border-left:6px solid var(--ok)}
+.gcheck{display:flex;gap:10px;align-items:flex-start;padding:9px 6px;border-bottom:1px solid #E2E8F0;cursor:pointer;font-size:14.5px}
+.gcheck input{width:22px;height:22px;flex:0 0 22px;margin-top:1px;accent-color:#15803D}
+.gcheck.on span{color:#15803D;text-decoration:line-through}

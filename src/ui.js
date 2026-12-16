@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -606,7 +606,7 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
   paintSync();
 }
@@ -619,6 +619,7 @@ function render() {
   if (!DB.settings.name) return firstRun();
   if (r[0] === 'codes') return viewCodes();
   if (r[0] === 'calc') return viewCalculator(r[1]);
+  if (r[0] === 'guide') return viewGuide(r[1], r[2]);
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -656,6 +657,7 @@ function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morni
 function viewHome() {
   const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
+  h += '<div class="ghome"><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
   if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
   h += '<div class="grid g2">';
   for (const p of ps) {
@@ -1159,6 +1161,13 @@ function paintSyncBox() {
 }
 
 const MANUAL = `
+<details class="info"><summary>Site guide</summary><div>
+<p>The <b>Site guide</b> explains structures in plain language, for project managers and site staff. It has three parts:</p>
+<ul><li><b>Diagnose a crack</b>: choose where the crack is, tap the sketch that looks most like it, and say how wide it is and whether it is moving. Tick anything else you can see, such as sagging or rust. GIRDER gives the most likely cause, how serious it is (Cosmetic, Watch it, Act soon or Urgent), what to do now and what to ask the contractor. <b>Send to the engineer</b> shares the result by WhatsApp or email.</li>
+<li><b>How things are designed</b>: how beams, slabs, columns, footings, block walls, lintels and roofs are designed, with rules of thumb and what to check on site. <b>Open the calculation</b> takes you to the matching GIRDER calculation for a project.</li>
+<li><b>Site checks</b>: a tick list for a concrete pour — before, during and after.</li></ul>
+<p>The guide helps you judge what you are looking at and when to call the engineer. The engineer's inspection and design always decide.</p>
+</div></details>
 <details class="info"><summary>Getting started</summary><div>
 <p>GIRDER prepares structural and site engineering calculations for construction projects. Each project has one design code, and every calculation in the project is done to that code.</p>
 <ol><li>On <b>Projects</b>, choose <b>New project</b>.</li><li>Enter the project name, location and client. If the contract documents name a design code, choose it. If not, GIRDER picks the code from the location.</li><li>Open the project and choose the kind of calculation you need.</li><li>Fill in the inputs. Results update as you type.</li><li>Choose <b>Save to register</b> to give the calculation a reference number (for example B-001) and keep it.</li></ol>
@@ -1267,6 +1276,7 @@ const MANUAL = `
 </div></details>`;
 
 /*CALCULATOR*/
+/*GUIDE*/
 // ---------------------------------------------------------------- start
 load();
 render();
