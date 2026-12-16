@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0B2545">
+<title>GIRDER — Construction Engineering</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{--navy:#0B2545;--navy2:#13315C;--orange:#EA580C;--orange2:#C2410C;--bg:#EEF2F7;--card:#FFFFFF;--ink:#0F172A;--ink2:#334155;--line:#CBD5E1;--ok:#15803D;--bad:#DC2626;--warn:#F59E0B;--blue:#1D4ED8}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+a{color:var(--blue)}
+button,select,input,textarea{font:inherit}
+.top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;display:flex;align-items:center;gap:14px;padding:10px 18px;box-shadow:0 2px 0 var(--orange)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:2px;font-size:18px;cursor:pointer;color:#fff;text-decoration:none}
+.brand svg{width:30px;height:30px}
+.brand small{display:block;font-size:10px;letter-spacing:1.5px;font-weight:600;color:#FDBA74}
+.top nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.top nav a{color:#fff;text-decoration:none;padding:7px 12px;border-radius:8px;font-weight:600;font-size:14px;background:var(--navy2)}
+.top nav a.on{background:var(--orange)}
+.wrap{max-width:1320px;margin:0 auto;padding:18px}
+h1{font-size:24px;margin:4px 0 14px}
+h2{font-size:18px;margin:0 0 10px}
+h3{font-size:15px;margin:14px 0 8px;color:var(--navy)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:9px;padding:9px 14px;font-weight:700;cursor:pointer;background:var(--orange);color:#fff;text-decoration:none;font-size:14px}
+.btn:hover{background:var(--orange2)}
+.btn.sec{background:var(--navy);}
+.btn.sec:hover{background:var(--navy2)}
+.btn.light{background:#E2E8F0;color:var(--ink)}
+.btn.light:hover{background:#CBD5E1}
+.btn.red{background:var(--bad)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--ink2);font-size:13px}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:var(--ink2);white-space:nowrap}
+.pill.ok{background:var(--ok)}.pill.bad{background:var(--bad)}.pill.warn{background:var(--warn);color:#111}.pill.navy{background:var(--navy)}.pill.orange{background:var(--orange)}.pill.blue{background:var(--blue)}
+.proj{cursor:pointer;border-left:6px solid var(--orange)}
+.proj:hover{border-color:var(--navy)}
+.proj h2{margin-bottom:4px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.tabs a{padding:8px 13px;border-radius:9px;background:#fff;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.tabs a.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+label.f{display:block;margin-bottom:9px}
+label.f>span{display:block;font-size:12.5px;font-weight:700;color:var(--ink2);margin-bottom:3px}
+label.f>span em{font-style:normal;font-weight:600;color:#64748B}
+input,select,textarea{width:100%;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--orange)}
+input:disabled,select:disabled{background:#E2E8F0;color:#334155}
+.fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px}
+.calc{display:grid;grid-template-columns:minmax(320px,430px) minmax(0,1fr);gap:16px;align-items:start}
+.calc>*{min-width:0}
+.res{position:sticky;top:70px}
+.banner{padding:11px 14px;border-radius:10px;font-weight:700;color:#fff;margin-bottom:12px}
+.banner.ok{background:var(--ok)}.banner.bad{background:var(--bad)}.banner.info{background:var(--blue)}.banner.warn{background:var(--warn);color:#111}.banner.navy{background:var(--navy)}
+.sum{background:var(--navy);color:#fff;border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.sum div{padding:2px 0;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #E2E8F0;vertical-align:top}
+th{background:#E2E8F0;color:var(--ink);font-size:12.5px}
+tr.hd td{background:var(--navy);color:#fff;font-weight:700;padding:6px 8px}
+tr.ck.ok td{background:#DCFCE7}
+tr.ck.bad td{background:#FEE2E2}
+td.v{white-space:nowrap;font-weight:700}
+td.cl{color:#475569;font-size:12px}
+.clk{cursor:pointer}
+.clk:hover td{background:#F1F5F9}
+details.info{margin:8px 0 12px;border:1px solid var(--line);border-radius:9px;background:#fff}
+details.info>summary{cursor:pointer;padding:7px 11px;font-weight:700;color:var(--blue);font-size:13.5px;list-style:none}
+details.info>summary::before{content:"ⓘ  "}
+details.info>div{padding:0 12px 10px;font-size:13.5px;color:var(--ink2)}
+.list-row{display:grid;grid-template-columns:1fr 110px 34px;gap:6px;margin-bottom:6px}
+.list-row.three{grid-template-columns:1fr 90px 90px 34px}
+.x{background:#E2E8F0;border:0;border-radius:7px;cursor:pointer;font-weight:800}
+.empty{padding:28px;text-align:center;color:var(--ink2)}
+.codebox{border-left:6px solid var(--navy);}
+.lock{font-weight:800;color:var(--navy)}
+.manual h3{margin-top:18px}
+.manual p,.manual li{font-size:14px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:10px;font-weight:700;z-index:99;box-shadow:0 6px 20px #0004}
+.modal-bg{position:fixed;inset:0;background:#0F172ACC;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:14px;padding:20px;max-width:480px;width:100%}
+svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid var(--line);border-radius:8px}
+#print{display:none}
+@media (max-width:900px){.calc{grid-template-columns:minmax(0,1fr)}.res{position:static}.top{flex-wrap:wrap}.top nav{margin-left:0;width:100%}.wrap{padding:12px}}
+@media print{
+  body{background:#fff}
+  .top,.wrap,.toast{display:none!important}
+  #print{display:block;font-size:11.5px;color:#000}
+  #print table{font-size:11px}
+  #print th{background:#E5E7EB!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print tr.hd td{background:#0B2545!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print tr.ck.ok td{background:#DCFCE7!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print tr.ck.bad td{background:#FEE2E2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print tr{page-break-inside:avoid}
+  @page{margin:14mm}
+}
+.ph{display:grid;grid-template-columns:1fr 1fr 1fr;border:1.5px solid #000;margin-bottom:10px}
+.ph div{padding:5px 8px;border:0.5px solid #555}
+.ph b{display:block;font-size:9.5px;text-transform:uppercase;color:#333}
+.pfoot{margin-top:14px;border-top:1px solid #000;padding-top:6px;font-size:10px}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="print"></div>
+<script>
+/* GIRDER calculation engine — pure functions, no UI.
+   Units: mm, kN, kNm, MPa (N/mm²), kPa (kN/m²); spans and heights in metres. */
+(function (root) {
+'use strict';
+
+const ES = 200000; // MPa
+
+// ---------------------------------------------------------------- code library
+const CODES = {
+  ACI: {
+    id: 'ACI', short: 'ACI 318 / ASCE 7',
+    name: 'ACI 318-19 (concrete) with ASCE 7-16 (loads)',
+    route: 'IBC route — the basis of the Jamaica National Building Code',
+    concrete: "f'c (cylinder)", fcGrades: [[20.7, '20.7 MPa (3000 psi)'], [24.1, '24.1 MPa (3500 psi)'], [27.6, '27.6 MPa (4000 psi)'], [31.0, '31.0 MPa (4500 psi)'], [34.5, '34.5 MPa (5000 psi)']],
+    fcDefault: 27.6, fyGrades: [[420, '420 MPa (Grade 60)'], [280, '280 MPa (Grade 40)']], fyDefault: 420, fyvDefault: 420,
+    density: 23.6, combo: '1.2D + 1.6L (or 1.4D if larger)', comboClause: 'ASCE 7-16 2.3.1 / ACI 318-19 5.3.1',
+    wind: true, seismic: true
+  },
+  BS: {
+    id: 'BS', short: 'BS 8110',
+    name: 'BS 8110-1:1997 (concrete) with BS 6399 (loads)',
+    route: 'British Standards — older Caribbean and UK practice',
+    concrete: 'fcu (cube)', fcGrades: [[25, 'C25 (25 MPa cube)'], [30, 'C30 (30 MPa cube)'], [35, 'C35 (35 MPa cube)'], [40, 'C40 (40 MPa cube)']],
+    fcDefault: 30, fyGrades: [[500, '500 MPa'], [460, '460 MPa'], [250, '250 MPa (mild steel)']], fyDefault: 500, fyvDefault: 500,
+    density: 24, combo: '1.4Gk + 1.6Qk', comboClause: 'BS 8110-1 Table 2.1',
+    wind: false, seismic: false
+  },
+  EC: {
+    id: 'EC', short: 'Eurocode 2',
+    name: 'EN 1992-1-1 Eurocode 2 (concrete) with EN 1990 / EN 1991 (loads)',
+    route: 'Eurocodes — UK and European practice (recommended values)',
+    concrete: 'fck (cylinder)', fcGrades: [[20, 'C20/25'], [25, 'C25/30'], [28, 'C28/35'], [30, 'C30/37'], [32, 'C32/40'], [35, 'C35/45']],
+    fcDefault: 25, fyGrades: [[500, '500 MPa (B500)']], fyDefault: 500, fyvDefault: 500,
+    density: 25, combo: '1.35Gk + 1.5Qk', comboClause: 'EN 1990 eq. 6.10',
+    wind: false, seismic: false
+  }
+};
+
+// Which code governs a project. Contract wording always wins; otherwise the location decides.
+function selectCode(project) {
+  const c = project.contractCode;
+  if (c && CODES[c]) return { code: c, reason: 'The contract documents name ' + CODES[c].name + '.' };
+  const loc = project.country || '';
+  if (loc === 'Jamaica') return { code: 'ACI', reason: 'Jamaica: the National Building Code is based on the International Building Code, which uses ACI 318 for concrete and ASCE 7 for loads.' };
+  if (loc === 'USA') return { code: 'ACI', reason: 'United States: the International Building Code uses ACI 318 and ASCE 7.' };
+  if (loc === 'UK' || loc === 'Europe') return { code: 'EC', reason: loc + ': Eurocodes are the current national standards.' };
+  return { code: '', reason: 'Location has no default code. Choose the code named in the contract.' };
+}
+
+// ---------------------------------------------------------------- bars
+const BARS = {
+  metric: [10, 12, 16, 20, 25, 32].map((d) => ({ id: String(d), label: d + ' mm', d, a: Math.PI * d * d / 4 })),
+  imperial: [['#3', 9.5, 71], ['#4', 12.7, 129], ['#5', 15.9, 199], ['#6', 19.1, 284], ['#7', 22.2, 387], ['#8', 25.4, 510], ['#9', 28.7, 645]].map(([id, d, a]) => ({ id, label: id + ' (' + d + ' mm)', d, a }))
+};
+function bar(id) {
+  const all = BARS.metric.concat(BARS.imperial);
+  return all.find((b) => b.id === String(id)) || BARS.metric[2];
+}
+
+// ---------------------------------------------------------------- helpers
+const r0 = (x) => Math.round(x);
+const r1 = (x) => Math.round(x * 10) / 10;
+const r2 = (x) => Math.round(x * 100) / 100;
+const r3 = (x) => Math.round(x * 1000) / 1000;
+function fmt(x, dp) {
+  if (x === null || x === undefined || !isFinite(x)) return '—';
+  const p = dp === undefined ? (Math.abs(x) >= 100 ? 0 : Math.abs(x) >= 10 ? 1 : 2) : dp;
+  return Number(x).toLocaleString('en-US', { minimumFractionDigits: p, maximumFractionDigits: p });
+}
+function num(v, d) { const n = parseFloat(v); return isFinite(n) ? n : d; }
+
+function Result(code, type) {
+  const R = { code, type, steps: [], checks: [], warns: [], summary: [], out: {}, ok: true };
+  R.head = (t) => R.steps.push({ head: t });
+  R.step = (label, expr, value, clause) => R.steps.push({ label, expr: expr || '', value, clause: clause || '' });
+  R.check = (label, demand, capacity, ok, clause, note) => { const c = { label, demand, capacity, ok: !!ok, clause: clause || '', note: note || '' }; R.checks.push(c); R.steps.push({ check: c }); if (!ok) R.ok = false; };
+  R.warn = (t) => R.warns.push(t);
+  R.fail = (t) => { R.warns.push(t); R.ok = false; };
+  return R;
+}
+
+// Factored gravity load for the code
+function ultimate(code, G, Q) {
+  if (code === 'ACI') {
+    const a = 1.4 * G, b = 1.2 * G + 1.6 * Q;
+    return b >= a ? { w: b, expr: '1.2 × ' + fmt(G, 2) + ' + 1.6 × ' + fmt(Q, 2) } : { w: a, expr: '1.4 × ' + fmt(G, 2) };
+  }
+  if (code === 'BS') return { w: 1.4 * G + 1.6 * Q, expr: '1.4 × ' + fmt(G, 2) + ' + 1.6 × ' + fmt(Q, 2) };
+  return { w: 1.35 * G + 1.5 * Q, expr: '1.35 × ' + fmt(G, 2) + ' + 1.5 × ' + fmt(Q, 2) };
+}
+
+const beta1 = (fc) => Math.max(0.65, Math.min(0.85, 0.85 - 0.05 * (fc - 28) / 7));
+const fctm = (fck) => 0.3 * Math.pow(fck, 2 / 3);
+
+// ---------------------------------------------------------------- flexure (singly reinforced rectangle)
+// M in kNm, b, d, h in mm. member: 'beam' | 'slab'
+function flexure(code, R, M, b, d, h, fc, fy, member, tag) {
+  const Mn = M * 1e6;
+  let As = 0, ok = true;
+  const T = tag ? ' (' + tag + ')' : '';
+  if (code === 'ACI') {
+    const phi = 0.9;
+    const Rn = Mn / (phi * b * d * d);
+    const inner = 1 - 2 * Rn / (0.85 * fc);
+    R.step('Rn' + T, 'Mu / (φ b d²), φ = 0.9', fmt(Rn, 3) + ' MPa', 'ACI 318-19 21.2.2, 22.2');
+    if (inner < 0) { R.fail('Section too small for the moment' + T + ': increase depth or width.'); return { As: NaN, ok: false }; }
+    const rho = 0.85 * fc / fy * (1 - Math.sqrt(inner));
+    As = rho * b * d;
+    R.step('ρ required' + T, '0.85f\'c/fy [1 − √(1 − 2Rn/0.85f\'c)]', fmt(rho, 5), 'ACI 318-19 22.2');
+    const a = As * fy / (0.85 * fc * b), c = a / beta1(fc), et = 0.003 * (d - c) / c;
+    R.step('Net tensile strain εt' + T, '0.003 (d − c) / c, c = ' + fmt(c, 1) + ' mm', fmt(et, 4), 'ACI 318-19 21.2.2');
+    R.check('Tension-controlled section' + T, 'εt = ' + fmt(et, 4), '≥ 0.005', et >= 0.005, 'ACI 318-19 Table 21.2.2', et < 0.005 ? 'Increase depth (compression steel is not covered in this version).' : '');
+    ok = et >= 0.005;
+  } else if (code === 'BS') {
+    const K = Mn / (fc * b * d * d);
+    R.step('K' + T, 'M / (fcu b d²)', fmt(K, 4), 'BS 8110-1 3.4.4.4');
+    if (K > 0.156) { R.check('K ≤ K′' + T, fmt(K, 3), '0.156', false, 'BS 8110-1 3.4.4.4', 'Compression steel needed: increase depth.'); return { As: NaN, ok: false }; }
+    const z = Math.min(d * (0.5 + Math.sqrt(0.25 - K / 0.9)), 0.95 * d);
+    As = Mn / (0.95 * fy * z);
+    R.step('Lever arm z' + T, 'd [0.5 + √(0.25 − K/0.9)] ≤ 0.95d', fmt(z, 0) + ' mm', 'BS 8110-1 3.4.4.4');
+    R.check('K ≤ K′ (no compression steel)' + T, fmt(K, 3), '0.156', true, 'BS 8110-1 3.4.4.4');
+  } else {
+    const K = Mn / (b * d * d * fc);
+    R.step('K' + T, 'M / (b d² fck)', fmt(K, 4), 'EN 1992-1-1 6.1');
+    if (K > 0.167) { R.check('K ≤ K′' + T, fmt(K, 3), '0.167', false, 'EN 1992-1-1 5.5', 'Compression steel needed: increase depth.'); return { As: NaN, ok: false }; }
+    const z = Math.min(d / 2 * (1 + Math.sqrt(1 - 3.53 * K)), 0.95 * d);
+    As = Mn / (0.87 * fy * z);
+    R.step('Lever arm z' + T, 'd/2 [1 + √(1 − 3.53K)] ≤ 0.95d', fmt(z, 0) + ' mm', 'EN 1992-1-1 6.1');
+    R.check('K ≤ K′ (no compression steel)' + T, fmt(K, 3), '0.167', true, 'EN 1992-1-1 5.5');
+  }
+  R.step('As required' + T, '', fmt(As, 0) + ' mm²', '');
+  return { As, ok };
+}
+
+function asMin(code, R, b, d, h, fc, fy, member, tag) {
+  let v, expr, clause;
+  const T = tag ? ' (' + tag + ')' : '';
+  if (code === 'ACI') {
+    if (member === 'slab') { const r = fy >= 420 ? Math.max(0.0018 * 420 / fy, 0.0014) : 0.0020; v = r * b * h; expr = fmt(r, 4) + ' × b × h'; clause = 'ACI 318-19 7.6.1.1'; }
+    else { v = Math.max(0.25 * Math.sqrt(fc) / fy, 1.4 / fy) * b * d; expr = 'max(0.25√f\'c, 1.4) / fy × b × d'; clause = 'ACI 318-19 9.6.1.2'; }
+  } else if (code === 'BS') {
+    const r = fy >= 460 ? 0.0013 : 0.0024; v = r * b * h; expr = (r * 100) + '% × b × h'; clause = 'BS 8110-1 Table 3.25';
+  } else {
+    v = Math.max(0.26 * fctm(fc) / fy, 0.0013) * b * d; expr = 'max(0.26 fctm/fyk, 0.0013) × b × d'; clause = 'EN 1992-1-1 9.2.1.1 (9.1N)';
+  }
+  R.step('As minimum' + T, expr, fmt(v, 0) + ' mm²', clause);
+  return v;
+}
+function asMaxRatio(code, member) { return code === 'ACI' ? (member === 'column' ? 0.08 : 0.04) : (code === 'BS' ? (member === 'column' ? 0.06 : 0.04) : 0.04); }
+
+// Pick a number of bars of the chosen size and check they fit in one layer
+function provideBars(R, Asreq, b, cover, link, barId, agg, label) {
+  const B = bar(barId);
+  const n = Math.max(2, Math.ceil(Asreq / B.a));
+  const clear = n > 1 ? (b - 2 * cover - 2 * link - n * B.d) / (n - 1) : 999;
+  const minClear = Math.max(B.d, 25, (agg || 20) + 5);
+  const fits = clear >= minClear;
+  let note = '';
+  if (!fits) {
+    const fam = BARS[/^#/.test(B.id) ? 'imperial' : 'metric'];
+    const alt = fam.filter((x) => x.d > B.d).find((x) => { const m = Math.max(2, Math.ceil(Asreq / x.a)); return m === 1 || (b - 2 * cover - 2 * link - m * x.d) / (m - 1) >= Math.max(x.d, 25, (agg || 20) + 5); });
+    note = alt ? 'Try ' + Math.max(2, Math.ceil(Asreq / alt.a)) + ' × ' + alt.label + ', which fits in one layer, or widen the section.' : 'No bar size fits in one layer: widen the section.';
+  }
+  R.check(label + ': ' + n + ' × ' + B.label + ' fit in one layer', 'clear gap ' + fmt(clear, 0) + ' mm', '≥ ' + fmt(minClear, 0) + ' mm', fits, '', note);
+  return { n, bar: B, As: n * B.a, text: n + ' × ' + B.label, fits };
+}
+
+// ---------------------------------------------------------------- beam shear (with links)
+function beamShear(code, R, V, b, d, h, Ast, fc, fyv, legs, linkId) {
+  const L = bar(linkId), Asv = legs * L.a, Vn = V * 1e3;
+  let AsvS = 0, smax, ok = true;
+  R.head('Shear');
+  if (code === 'ACI') {
+    const phi = 0.75, sf = Math.min(Math.sqrt(fc), 8.3), fyt = Math.min(fyv, 420);
+    const Vc = 0.17 * sf * b * d;
+    R.step('Vc', '0.17 λ √f\'c b d', fmt(Vc / 1e3, 1) + ' kN', 'ACI 318-19 Table 22.5.5.1(a)');
+    const Vsmax = 0.66 * sf * b * d;
+    const Vs = Math.max(0, Vn / phi - Vc);
+    R.step('Vs required', 'Vu/φ − Vc, φ = 0.75', fmt(Vs / 1e3, 1) + ' kN', 'ACI 318-19 22.5.1.1');
+    R.check('Section size for shear', 'Vs = ' + fmt(Vs / 1e3, 1) + ' kN', '≤ 0.66√f\'c b d = ' + fmt(Vsmax / 1e3, 1) + ' kN', Vs <= Vsmax, 'ACI 318-19 22.5.1.2', Vs > Vsmax ? 'Increase section size.' : '');
+    ok = Vs <= Vsmax;
+    const avmin = Math.max(0.062 * sf, 0.35) * b / fyt;
+    AsvS = Math.max(Vs / (fyt * d), avmin);
+    R.step('Av/s required', 'max(Vs/(fyt d), Av,min/s)', fmt(AsvS, 3) + ' mm²/mm', 'ACI 318-19 22.5.8.5, 9.6.3.4');
+    smax = Vs > 0.33 * sf * b * d ? Math.min(d / 4, 300) : Math.min(d / 2, 600);
+    R.step('Maximum link spacing', Vs > 0.33 * sf * b * d ? 'd/4 ≤ 300' : 'd/2 ≤ 600', fmt(smax, 0) + ' mm', 'ACI 318-19 9.7.6.2.2');
+    R.out.shearCap = (phi * (Vc + 0)) / 1e3;
+  } else if (code === 'BS') {
+    const v = Vn / (b * d), vmax = Math.min(0.8 * Math.sqrt(fc), 5);
+    R.step('Shear stress v', 'V / (b d)', fmt(v, 2) + ' MPa', 'BS 8110-1 3.4.5.2');
+    R.check('v ≤ maximum', fmt(v, 2) + ' MPa', fmt(vmax, 2) + ' MPa', v <= vmax, 'BS 8110-1 3.4.5.2', v > vmax ? 'Increase section size.' : '');
+    ok = v <= vmax;
+    const p = Math.min(100 * Ast / (b * d), 3), dd = Math.max(Math.pow(400 / d, 0.25), 1), fcf = Math.pow(Math.min(fc, 40) / 25, 1 / 3);
+    const vc = 0.79 * Math.pow(p, 1 / 3) * dd / 1.25 * fcf;
+    R.step('Concrete shear stress vc', '0.79 (100As/bd)^⅓ (400/d)^¼ / 1.25 × (fcu/25)^⅓', fmt(vc, 2) + ' MPa', 'BS 8110-1 Table 3.8');
+    if (v <= vc + 0.4) { AsvS = 0.4 * b / (0.95 * fyv); R.step('Asv/sv (minimum links)', '0.4 b / (0.95 fyv)', fmt(AsvS, 3) + ' mm²/mm', 'BS 8110-1 Table 3.7'); }
+    else { AsvS = b * (v - vc) / (0.95 * fyv); R.step('Asv/sv (design links)', 'b (v − vc) / (0.95 fyv)', fmt(AsvS, 3) + ' mm²/mm', 'BS 8110-1 Table 3.7'); }
+    smax = 0.75 * d;
+    R.step('Maximum link spacing', '0.75 d', fmt(smax, 0) + ' mm', 'BS 8110-1 3.4.5.5');
+  } else {
+    const k = Math.min(1 + Math.sqrt(200 / d), 2), rho = Math.min(Ast / (b * d), 0.02);
+    const vmin = 0.035 * Math.pow(k, 1.5) * Math.sqrt(fc);
+    const VRdc = Math.max(0.12 * k * Math.pow(100 * rho * fc, 1 / 3), vmin) * b * d;
+    R.step('VRd,c', '[0.12 k (100 ρl fck)^⅓ ≥ vmin] b d', fmt(VRdc / 1e3, 1) + ' kN', 'EN 1992-1-1 6.2.2 (6.2)');
+    const z = 0.9 * d, nu1 = 0.6 * (1 - fc / 250), fcd = 0.85 * fc / 1.5, fywd = 0.87 * fyv;
+    const VmaxAt = (th) => b * z * nu1 * fcd / (1 / Math.tan(th) + Math.tan(th));
+    const th25 = Math.atan(1 / 2.5);
+    let cot = 2.5;
+    if (Vn > VmaxAt(th25)) {
+      if (Vn > VmaxAt(Math.PI / 4)) { R.check('Concrete strut capacity VRd,max', fmt(V, 1) + ' kN', fmt(VmaxAt(Math.PI / 4) / 1e3, 1) + ' kN', false, 'EN 1992-1-1 6.2.3 (6.9)', 'Increase section size.'); ok = false; cot = 1; }
+      else { const th = 0.5 * Math.asin(Vn / (0.5 * b * z * nu1 * fcd)); cot = 1 / Math.tan(th); }
+    }
+    R.step('Strut angle', 'cot θ', fmt(cot, 2), 'EN 1992-1-1 6.2.3');
+    if (ok) R.check('Concrete strut capacity VRd,max', fmt(V, 1) + ' kN', fmt(VmaxAt(Math.atan(1 / cot)) / 1e3, 1) + ' kN', true, 'EN 1992-1-1 6.2.3 (6.9)');
+    const minr = 0.08 * Math.sqrt(fc) / fyv * b;
+    AsvS = Math.max(Vn / (z * fywd * cot), minr);
+    R.step('Asw/s required', 'max(VEd / (z fywd cot θ), 0.08√fck/fyk × bw)', fmt(AsvS, 3) + ' mm²/mm', 'EN 1992-1-1 6.2.3 (6.8), 9.2.2 (9.5N)');
+    smax = 0.75 * d;
+    R.step('Maximum link spacing', '0.75 d', fmt(smax, 0) + ' mm', 'EN 1992-1-1 9.2.2 (9.6N)');
+  }
+  let s = Math.floor(Math.min(Asv / AsvS, smax) / 25) * 25;
+  if (s < 75) { R.fail('Links at ' + legs + ' legs of ' + L.label + ' would need spacing under 75 mm: use a larger link or more legs.'); s = Math.max(s, 0); ok = false; }
+  R.step('Link spacing provided', legs + ' legs × ' + L.label + ' (Asv = ' + fmt(Asv, 0) + ' mm²)', s + ' mm', '');
+  return { s, text: L.label + ' links, ' + legs + ' legs @ ' + s + ' mm', ok };
+}
+
+// ---------------------------------------------------------------- span / depth deflection check
+// support: ss | end | int | cant
+function deflection(code, R, member, support, Lm, b, d, h, fc, fy, AsReq, AsProv, Mk) {
+  R.head('Deflection (span / depth)');
+  const L = Lm * 1000;
+  if (code === 'ACI') {
+    const div = member === 'slab' ? { ss: 20, end: 24, int: 28, cant: 10 }[support] : { ss: 16, end: 18.5, int: 21, cant: 8 }[support];
+    const mod = fy === 420 ? 1 : 0.4 + fy / 700;
+    const hmin = L / div * mod;
+    R.check('Overall depth h ≥ minimum', 'h = ' + fmt(h, 0) + ' mm', 'L/' + div + (mod !== 1 ? ' × ' + fmt(mod, 2) : '') + ' = ' + fmt(hmin, 0) + ' mm', h >= hmin, member === 'slab' ? 'ACI 318-19 Table 7.3.1.1' : 'ACI 318-19 Table 9.3.1.1', h < hmin ? 'Deeper section, or calculate deflections directly.' : '');
+    return;
+  }
+  if (code === 'BS') {
+    const basic = { ss: 20, end: 26, int: 26, cant: 7 }[support];
+    const fs = 2 / 3 * fy * AsReq / AsProv;
+    const Mbd = Mk * 1e6 / (b * d * d);
+    const mf = Math.min(0.55 + (477 - fs) / (120 * (0.9 + Mbd)), 2);
+    let allow = basic * mf; if (Lm > 10 && support !== 'cant') allow *= 10 / Lm;
+    R.step('Service stress fs', '⅔ fy As,req / As,prov', fmt(fs, 0) + ' MPa', 'BS 8110-1 Table 3.10');
+    R.step('Modification factor', '0.55 + (477 − fs) / (120 (0.9 + M/bd²)) ≤ 2', fmt(mf, 2), 'BS 8110-1 Table 3.10');
+    R.check('Span / effective depth', fmt(L / d, 1), '≤ ' + basic + ' × ' + fmt(mf, 2) + ' = ' + fmt(allow, 1), L / d <= allow, 'BS 8110-1 3.4.6, Table 3.9');
+    return;
+  }
+  const K = { ss: 1.0, end: 1.3, int: 1.5, cant: 0.4 }[support];
+  const rho0 = Math.sqrt(fc) / 1000, rho = Math.max(AsReq / (b * d), 1e-6);
+  let base = rho <= rho0 ? K * (11 + 1.5 * Math.sqrt(fc) * rho0 / rho + 3.2 * Math.sqrt(fc) * Math.pow(rho0 / rho - 1, 1.5))
+                         : K * (11 + 1.5 * Math.sqrt(fc) * rho0 / rho);
+  const sf = Math.min(500 / (fy * AsReq / AsProv), 1.5);
+  let allow = base * sf; if (Lm > 7 && support !== 'cant') allow *= 7 / Lm;
+  R.step('Basic span / depth', 'EN 1992-1-1 eq. 7.16, K = ' + K + ', ρ = ' + fmt(rho * 100, 3) + '%', fmt(base, 1), 'EN 1992-1-1 7.4.2');
+  R.check('Span / effective depth', fmt(L / d, 1), '≤ ' + fmt(allow, 1), L / d <= allow, 'EN 1992-1-1 7.4.2 (7.16)');
+}
+
+// moment / shear coefficients. Returns {sag, hog, V} in kNm, kN for UDL w (kN/m) on span L (m)
+function coefficients(code, R, member, support, w, L) {
+  const F = w * L;
+  if (support === 'ss') { R.step('Moment (simply supported)', 'w L² / 8', fmt(w * L * L / 8, 1) + ' kNm', ''); return { sag: w * L * L / 8, hog: 0, V: F / 2, vExpr: 'w L / 2' }; }
+  if (support === 'cant') { R.step('Moment (cantilever)', 'w L² / 2', fmt(w * L * L / 2, 1) + ' kNm', ''); return { sag: 0, hog: w * L * L / 2, V: F, vExpr: 'w L' }; }
+  if (code === 'ACI') {
+    const cl = 'ACI 318-19 6.5.2';
+    if (support === 'end') { R.step('Span moment', 'w Ln² / 11', fmt(w * L * L / 11, 1) + ' kNm', cl); R.step('First interior support moment', 'w Ln² / 9', fmt(w * L * L / 9, 1) + ' kNm', cl); return { sag: w * L * L / 11, hog: w * L * L / 9, V: 1.15 * F / 2, vExpr: '1.15 w Ln / 2' }; }
+    R.step('Span moment', 'w Ln² / 16', fmt(w * L * L / 16, 1) + ' kNm', cl); R.step('Support moment', 'w Ln² / 11', fmt(w * L * L / 11, 1) + ' kNm', cl);
+    return { sag: w * L * L / 16, hog: w * L * L / 11, V: F / 2, vExpr: 'w Ln / 2' };
+  }
+  if (code === 'BS') {
+    const slab = member === 'slab', cl = slab ? 'BS 8110-1 Table 3.12' : 'BS 8110-1 Table 3.5';
+    R.warn('Coefficient table assumes three or more roughly equal spans and characteristic imposed load not more than the dead load (beams: Qk ≤ Gk; slabs: Qk ≤ 1.25Gk).');
+    if (support === 'end') {
+      const a = slab ? 0.086 : 0.09, c = slab ? 0.086 : 0.11, v = 0.6;
+      R.step('Span moment', a + ' F L', fmt(a * F * L, 1) + ' kNm', cl); R.step('First interior support moment', c + ' F L', fmt(c * F * L, 1) + ' kNm', cl);
+      return { sag: a * F * L, hog: c * F * L, V: v * F, vExpr: v + ' F' };
+    }
+    const a = slab ? 0.063 : 0.07, c = slab ? 0.063 : 0.08, v = slab ? 0.5 : 0.55;
+    R.step('Span moment', a + ' F L', fmt(a * F * L, 1) + ' kNm', cl); R.step('Support moment', c + ' F L', fmt(c * F * L, 1) + ' kNm', cl);
+    return { sag: a * F * L, hog: c * F * L, V: v * F, vExpr: v + ' F' };
+  }
+  return null; // Eurocode: no coefficient table
+}
+
+// ---------------------------------------------------------------- BEAM
+function beam(code, p) {
+  const R = Result(code, 'beam');
+  const C = CODES[code];
+  const b = num(p.b, 230), h = num(p.h, 450), cover = num(p.cover, 40), L = num(p.L, 5), fc = num(p.fc, C.fcDefault), fy = num(p.fy, C.fyDefault), fyv = num(p.fyv, C.fyvDefault);
+  const link = bar(p.link || '10'), main = bar(p.bar || '16'), top = bar(p.topBar || p.bar || '12');
+  const dens = num(p.density, C.density), legs = num(p.legs, 2);
+  R.head('Loads');
+  const sw = b * h / 1e6 * dens;
+  const trib = num(p.trib, 0), gkA = num(p.gkA, 0), qkA = num(p.qkA, 0);
+  const G = num(p.gk, 0) + sw + trib * gkA, Q = num(p.qk, 0) + trib * qkA;
+  R.step('Self-weight', fmt(b / 1000, 3) + ' × ' + fmt(h / 1000, 3) + ' × ' + dens, fmt(sw, 2) + ' kN/m', '');
+  if (trib) R.step('From floor / roof', fmt(trib, 2) + ' m × (' + fmt(gkA) + ' dead, ' + fmt(qkA) + ' live) kPa', fmt(trib * gkA, 2) + ' + ' + fmt(trib * qkA, 2) + ' kN/m', '');
+  R.step('Characteristic loads', 'dead G, live Q', 'G = ' + fmt(G, 2) + ', Q = ' + fmt(Q, 2) + ' kN/m', '');
+  const u = ultimate(code, G, Q);
+  R.step('Design load w', u.expr, fmt(u.w, 2) + ' kN/m', C.comboClause);
+  R.out.w = u.w;
+  R.head('Design moments and shear');
+  let M;
+  if (p.support === 'user') {
+    M = { sag: num(p.Msag, 0), hog: num(p.Mhog, 0), V: num(p.V, 0) };
+    R.step('From analysis (entered)', 'design values', 'M+ = ' + fmt(M.sag, 1) + ' kNm, M− = ' + fmt(M.hog, 1) + ' kNm, V = ' + fmt(M.V, 1) + ' kN', '');
+  } else {
+    M = coefficients(code, R, 'beam', p.support || 'ss', u.w, L);
+    if (!M) { R.fail('Eurocode 2 has no moment coefficient table. Set Support to "From analysis" and enter the design moments and shear.'); return R; }
+    R.step('Design shear V', M.vExpr, fmt(M.V, 1) + ' kN', '');
+  }
+  const d = h - cover - link.d - main.d / 2, dT = h - cover - link.d - top.d / 2;
+  R.step('Effective depth d (bottom / top)', 'h − cover − link − bar/2', fmt(d, 0) + ' / ' + fmt(dT, 0) + ' mm', '');
+  R.head('Bending — bottom steel');
+  const amin = asMin(code, R, b, d, h, fc, fy, 'beam', 'bottom');
+  let fb = { As: 0, ok: true };
+  if (M.sag > 0) fb = flexure(code, R, M.sag, b, d, h, fc, fy, 'beam', 'span');
+  const AsB = fb.ok ? Math.max(fb.As || 0, amin) : amin;
+  const pb = provideBars(R, AsB, b, cover, link.d, main.id, num(p.agg, 20), 'Bottom');
+  R.check('Bottom steel provided', fmt(pb.As, 0) + ' mm²', '≥ ' + fmt(AsB, 0) + ' mm²', pb.As >= AsB && fb.ok, '');
+  R.head('Bending — top steel');
+  let ft = { As: 0, ok: true };
+  const aminT = M.hog > 0 ? asMin(code, R, b, dT, h, fc, fy, 'beam', 'top') : 0;
+  if (M.hog > 0) ft = flexure(code, R, M.hog, b, dT, h, fc, fy, 'beam', 'support');
+  else R.step('Top steel', 'no hogging moment — hanger bars', '2 × ' + top.label, '');
+  const AsT = ft.ok ? Math.max(ft.As || 0, aminT) : aminT;
+  const pt = M.hog > 0 ? provideBars(R, AsT, b, cover, link.d, top.id, num(p.agg, 20), 'Top') : { n: 2, bar: top, As: 2 * top.a, text: '2 × ' + top.label };
+  if (M.hog > 0) R.check('Top steel provided', fmt(pt.As, 0) + ' mm²', '≥ ' + fmt(AsT, 0) + ' mm²', pt.As >= AsT && ft.ok, '');
+  const amax = asMaxRatio(code, 'beam') * b * h;
+  R.check('Maximum steel', fmt(pb.As + pt.As, 0) + ' mm²', '≤ ' + fmt(amax, 0) + ' mm²', pb.As + pt.As <= amax, code === 'ACI' ? 'ACI 318-19 (tension-controlled limit governs)' : code === 'BS' ? 'BS 8110-1 3.12.6.1' : 'EN 1992-1-1 9.2.1.1(3)');
+  const support = p.support === 'user' ? (p.defl || 'ss') : (p.support || 'ss');
+  const tensionAtSupport = (support === 'ss' || support === 'user') ? pb.As : pt.As;
+  const sh = beamShear(code, R, M.V, b, support === 'cant' ? dT : d, h, tensionAtSupport, fc, fyv, legs, link.id);
+  if (support === 'cant') deflection(code, R, 'beam', 'cant', L, b, dT, h, fc, fy, Math.max(AsT, 1), pt.As, M.hog);
+  else deflection(code, R, 'beam', support, L, b, d, h, fc, fy, Math.max(AsB, 1), pb.As, M.sag);
+  R.summary.push(fb.ok ? 'Bottom: ' + pb.text + ' (' + fmt(pb.As, 0) + ' mm²)' : 'Bottom: section too small for the span moment');
+  R.summary.push(ft.ok ? 'Top: ' + pt.text + ' (' + fmt(pt.As, 0) + ' mm²)' : 'Top: section too small for the support moment');
+  R.summary.push('Shear: ' + sh.text);
+  R.out = Object.assign(R.out, { M, AsB, AsT, bottom: pb.text, top: pt.text, links: sh.text });
+  return R;
+}
+
+// ---------------------------------------------------------------- ONE-WAY SLAB (per metre width)
+function slab(code, p) {
+  const R = Result(code, 'slab');
+  const C = CODES[code];
+  const b = 1000, h = num(p.h, 150), cover = num(p.cover, 25), L = num(p.L, 3.5), fc = num(p.fc, C.fcDefault), fy = num(p.fy, C.fyDefault);
+  const main = bar(p.bar || '12'), dist = bar(p.distBar || '10'), dens = num(p.density, C.density);
+  R.head('Loads (per metre width)');
+  const sw = h / 1000 * dens;
+  const G = sw + num(p.gkA, 0), Q = num(p.qkA, 0);
+  R.step('Self-weight', fmt(h / 1000, 3) + ' × ' + dens, fmt(sw, 2) + ' kPa', '');
+  R.step('Characteristic loads', 'dead G (incl. finishes), live Q', 'G = ' + fmt(G, 2) + ', Q = ' + fmt(Q, 2) + ' kPa', '');
+  const u = ultimate(code, G, Q);
+  R.step('Design load w', u.expr, fmt(u.w, 2) + ' kN/m per m', C.comboClause);
+  R.head('Design moments and shear');
+  const support = p.support || 'ss';
+  let M;
+  if (support === 'user') M = { sag: num(p.Msag, 0), hog: num(p.Mhog, 0), V: num(p.V, 0) };
+  else {
+    M = coefficients(code, R, 'slab', support, u.w, L);
+    if (!M) { R.fail('Eurocode 2 has no moment coefficient table. Set Support to "From analysis" and enter the design moments and shear per metre.'); return R; }
+    if (code === 'BS' && support === 'end') M.V = 0.6 * u.w * L;
+  }
+  R.step('Design shear V', '', fmt(M.V, 1) + ' kN/m', '');
+  const d = h - cover - main.d / 2;
+  R.step('Effective depth d', 'h − cover − bar/2', fmt(d, 0) + ' mm', '');
+  const amin = asMin(code, R, b, d, h, fc, fy, 'slab', '');
+  const smax = code === 'ACI' ? Math.min(3 * h, 450) : code === 'BS' ? Math.min(3 * d, 750) : Math.min(3 * h, 400);
+  const smaxClause = code === 'ACI' ? 'ACI 318-19 7.7.2.3' : code === 'BS' ? 'BS 8110-1 3.12.11.2.7' : 'EN 1992-1-1 9.3.1.1(3)';
+  function spacing(As, B, tag) {
+    let s = Math.floor(Math.min(1000 * B.a / As, smax) / 25) * 25;
+    if (s < 75) { R.fail(tag + ': bars would be closer than 75 mm — use a larger bar or deeper slab.'); s = 75; }
+    return { s, As: 1000 * B.a / s, text: B.label + ' @ ' + s + ' mm c/c' };
+  }
+  R.head('Bending — main steel (bottom, span)');
+  const fb = M.sag > 0 ? flexure(code, R, M.sag, b, d, h, fc, fy, 'slab', 'span') : { As: 0, ok: true };
+  const AsB = fb.ok ? Math.max(fb.As || 0, amin) : amin;
+  const sb = spacing(AsB, main, 'Bottom');
+  R.check('Bottom steel ' + sb.text, fmt(sb.As, 0) + ' mm²/m', '≥ ' + fmt(AsB, 0) + ' mm²/m', sb.As >= AsB && fb.ok, smaxClause, 'Maximum spacing ' + fmt(smax, 0) + ' mm');
+  let st = null, AsT = 0;
+  if (M.hog > 0) {
+    R.head('Bending — top steel (support)');
+    const ft = flexure(code, R, M.hog, b, d, h, fc, fy, 'slab', 'support');
+    AsT = ft.ok ? Math.max(ft.As || 0, amin) : amin;
+    st = spacing(AsT, main, 'Top');
+    st.ok = ft.ok;
+    R.check('Top steel ' + st.text, fmt(st.As, 0) + ' mm²/m', '≥ ' + fmt(AsT, 0) + ' mm²/m', st.As >= AsT && ft.ok, smaxClause);
+  }
+  R.head('Distribution steel');
+  let Ad, dc;
+  if (code === 'ACI') { const r = fy >= 420 ? Math.max(0.0018 * 420 / fy, 0.0014) : 0.002; Ad = r * b * h; dc = 'ACI 318-19 24.4.3.2'; }
+  else if (code === 'BS') { Ad = (fy >= 460 ? 0.0013 : 0.0024) * b * h; dc = 'BS 8110-1 Table 3.25'; }
+  else { Ad = Math.max(0.2 * sb.As, amin); dc = 'EN 1992-1-1 9.3.1.1(2)'; }
+  const sdmax = code === 'ACI' ? Math.min(5 * h, 450) : code === 'BS' ? Math.min(3 * d, 750) : Math.min(3.5 * h, 450);
+  let sd = Math.floor(Math.min(1000 * dist.a / Ad, sdmax) / 25) * 25;
+  R.step('Distribution steel', fmt(Ad, 0) + ' mm²/m required', dist.label + ' @ ' + sd + ' mm c/c (' + fmt(1000 * dist.a / sd, 0) + ' mm²/m)', dc);
+  R.head('Shear (no links)');
+  const As = support === 'cant' ? (st ? st.As : sb.As) : (support === 'ss' ? sb.As : (st ? st.As : sb.As));
+  const Vn = M.V * 1e3;
+  if (code === 'ACI') {
+    const lam = Math.min(Math.sqrt(2 / (1 + 0.004 * d)), 1), rw = As / (b * d);
+    const Vc = Math.min(0.66 * lam * Math.pow(rw, 1 / 3) * Math.sqrt(fc), 0.42 * Math.sqrt(fc)) * b * d;
+    R.step('φVc', '0.75 × 0.66 λs ρw^⅓ √f\'c b d', fmt(0.75 * Vc / 1e3, 1) + ' kN/m', 'ACI 318-19 Table 22.5.5.1(c)');
+    R.check('Shear without links', fmt(M.V, 1) + ' kN/m', '≤ ' + fmt(0.75 * Vc / 1e3, 1) + ' kN/m', Vn <= 0.75 * Vc, 'ACI 318-19 7.5.3', Vn > 0.75 * Vc ? 'Thicken the slab.' : '');
+  } else if (code === 'BS') {
+    const pp = Math.min(100 * As / (b * d), 3), vc = 0.79 * Math.pow(pp, 1 / 3) * Math.max(Math.pow(400 / d, 0.25), 0.67) / 1.25 * Math.pow(Math.min(fc, 40) / 25, 1 / 3);
+    const v = Vn / (b * d);
+    R.step('vc', '0.79 (100As/bd)^⅓ (400/d)^¼ / 1.25 × (fcu/25)^⅓', fmt(vc, 2) + ' MPa', 'BS 8110-1 Table 3.8');
+    R.check('Shear stress v ≤ vc', fmt(v, 2) + ' MPa', '≤ ' + fmt(vc, 2) + ' MPa', v <= vc, 'BS 8110-1 3.5.5.2', v > vc ? 'Thicken the slab.' : '');
+  } else {
+    const k = Math.min(1 + Math.sqrt(200 / d), 2), rho = Math.min(As / (b * d), 0.02);
+    const V = Math.max(0.12 * k * Math.pow(100 * rho * fc, 1 / 3), 0.035 * Math.pow(k, 1.5) * Math.sqrt(fc)) * b * d;
+    R.check('VEd ≤ VRd,c', fmt(M.V, 1) + ' kN/m', '≤ ' + fmt(V / 1e3, 1) + ' kN/m', Vn <= V, 'EN 1992-1-1 6.2.2 (6.2)', Vn > V ? 'Thicken the slab.' : '');
+  }
+  const ds = support === 'user' ? (p.defl || 'ss') : support;
+  if (ds === 'cant') deflection(code, R, 'slab', 'cant', L, b, d, h, fc, fy, Math.max(AsT, 1), st ? st.As : sb.As, M.hog);
+  else deflection(code, R, 'slab', ds, L, b, d, h, fc, fy, Math.max(AsB, 1), sb.As, M.sag);
+  R.summary.push(fb.ok ? 'Bottom (main): ' + sb.text : 'Slab too thin for the span moment');
+  if (st) R.summary.push(st.ok ? 'Top over supports: ' + st.text : 'Slab too thin for the support moment');
+  R.summary.push('Distribution: ' + dist.label + ' @ ' + sd + ' mm c/c');
+  R.out = Object.assign(R.out, { M, bottom: sb.text, top: st ? st.text : '', dist: dist.label + ' @ ' + sd });
+  return R;
+}
+
+// ---------------------------------------------------------------- section interaction (rectangle, bars on two faces)
+function interaction(code, b, h, AsFace, d1, fc, fy) {
+  let alpha, lam, ecu, fyd, phiMode = code === 'ACI';
+  if (code === 'ACI') { alpha = 0.85 * fc; lam = beta1(fc); ecu = 0.003; fyd = fy; }
+  else if (code === 'BS') { alpha = 0.45 * fc; lam = 0.9; ecu = 0.0035; fyd = 0.95 * fy; }
+  else { alpha = 0.567 * fc; lam = 0.8; ecu = 0.0035; fyd = 0.87 * fy; }
+  const layers = [{ y: d1, A: AsFace }, { y: h - d1, A: AsFace }];
+  const Ast = 2 * AsFace, Ag = b * h;
+  const pts = [];
+  for (let i = 0; i <= 400; i++) {
+    const c = h * (0.02 + i * (2.5 / 400));
+    const a = Math.min(lam * c, h);
+    let N = alpha * b * a, M = alpha * b * a * (h / 2 - a / 2);
+    for (const L of layers) {
+      const es = ecu * (c - L.y) / c;
+      let s = Math.max(-fyd, Math.min(fyd, ES * es));
+      if (L.y < a && s > 0) s -= alpha;
+      N += s * L.A; M += s * L.A * (h / 2 - L.y);
+    }
+    let phi = 1;
+    if (phiMode) {
+      const et = ecu * ((h - d1) - c) / c, ety = fy / ES;
+      phi = et <= ety ? 0.65 : et >= ety + 0.003 ? 0.9 : 0.65 + 0.25 * (et - ety) / 0.003;
+    }
+    pts.push({ N: phi * N / 1e3, M: phi * M / 1e6 });
+  }
+  let Ncap, capExpr;
+  if (code === 'ACI') { const P0 = 0.85 * fc * (Ag - Ast) + fy * Ast; Ncap = 0.8 * 0.65 * P0 / 1e3; capExpr = '0.80 φ [0.85 f\'c (Ag − Ast) + fy Ast], φ = 0.65'; }
+  else if (code === 'BS') { Ncap = (0.45 * fc * (Ag - Ast) + 0.95 * fy * Ast) / 1e3; capExpr = '0.45 fcu Ac + 0.95 fy Asc'; }
+  else { Ncap = (0.567 * fc * (Ag - Ast) + Math.min(0.87 * fy, 0.002 * ES) * Ast) / 1e3; capExpr = '0.567 fck Ac + min(fyd, 0.002 Es) As'; }
+  pts.sort((x, y) => x.N - y.N);
+  return { pts, Ncap, capExpr };
+}
+function momentCapacityAt(I, N) {
+  const p = I.pts;
+  if (N > I.Ncap) return { M: 0, over: true };
+  if (N <= p[0].N) return { M: p[0].M };
+  for (let i = 1; i < p.length; i++) {
+    if (N <= p[i].N) { const t = (N - p[i - 1].N) / (p[i].N - p[i - 1].N || 1); return { M: p[i - 1].M + t * (p[i].M - p[i - 1].M) }; }
+  }
+  return { M: p[p.length - 1].M };
+}
+
+// ---------------------------------------------------------------- COLUMN (short, uniaxial)
+function column(code, p) {
+  const R = Result(code, 'column');
+  const C = CODES[code];
+  const b = num(p.b, 300), h = num(p.h, 300), cover = num(p.cover, 40), fc = num(p.fc, C.fcDefault), fy = num(p.fy, C.fyDefault);
+  const main = bar(p.bar || '16'), link = bar(p.link || '10');
+  let n = Math.max(4, Math.round(num(p.nBars, 4))); if (n % 2) n += 1;
+  const lu = num(p.lu, 3), kf = num(p.k, 1), braced = p.braced !== 'no', ends = p.ends || 'single';
+  const endText = { single: 'equal end moments, single curvature (or not known)', zero: 'moment at one end only', double: 'equal end moments, double curvature' }[ends] || '';
+  R.head('Loads');
+  const G = num(p.Gk, 0), Q = num(p.Qk, 0);
+  const u = ultimate(code, G, Q);
+  R.step('Design axial load N', u.expr, fmt(u.w, 1) + ' kN', C.comboClause);
+  const Med = num(p.M, 0);
+  R.step('Design moment from analysis', 'entered (about the h direction)', fmt(Med, 1) + ' kNm', '');
+  R.head('Slenderness');
+  const le = kf * lu * 1000;
+  let slender = false;
+  if (code === 'ACI') {
+    const r = 0.3 * h, sl = le / r, lim = braced ? Math.min(34 + 12 * ({ single: -1, zero: 0, double: 1 }[ends] ?? -1), 40) : 22;
+    R.step('k lu / r', fmt(kf, 2) + ' × ' + fmt(lu * 1000, 0) + ' / (0.3 × ' + h + ')', fmt(sl, 1), 'ACI 318-19 6.2.5');
+    slender = sl > lim;
+    R.check('Short column (' + (braced ? 'braced: ' + endText : 'unbraced') + ')', fmt(sl, 1), '≤ ' + lim, !slender, 'ACI 318-19 6.2.5.1');
+  } else if (code === 'BS') {
+    const sl = le / h, lim = braced ? 15 : 10;
+    R.step('le / h', fmt(le, 0) + ' / ' + h, fmt(sl, 1), 'BS 8110-1 3.8.1.3');
+    slender = sl >= lim;
+    R.check('Short column (' + (braced ? 'braced' : 'unbraced') + ')', fmt(sl, 1), '< ' + lim, !slender, 'BS 8110-1 3.8.1.3');
+  } else {
+    const rm = braced ? ({ single: 1, zero: 0, double: -1 }[ends] ?? 1) : 1, Cc = 1.7 - rm;
+    const i = h / Math.sqrt(12), lamb = le / i, nn = u.w * 1e3 / (b * h * 0.567 * fc), lim = 20 * 0.7 * 1.1 * Cc / Math.sqrt(nn);
+    R.step('λ = l0 / i', fmt(le, 0) + ' / ' + fmt(i, 1), fmt(lamb, 1), 'EN 1992-1-1 5.8.3.2');
+    R.step('λlim', '20 A B C / √n, A = 0.7, B = 1.1, C = 1.7 − rm = ' + fmt(Cc, 1) + ', n = ' + fmt(nn, 2), fmt(lim, 1), 'EN 1992-1-1 5.8.3.1 (5.13N)');
+    slender = lamb > lim;
+    R.check('Second-order effects can be ignored' + (braced ? ' (' + endText + ')' : ' (unbraced)'), 'λ = ' + fmt(lamb, 1), '≤ ' + fmt(lim, 1), !slender, 'EN 1992-1-1 5.8.3.1');
+  }
+  if (slender) R.fail('Slender column: second-order design is needed and is not in this version. Use a larger section or a shorter effective length.');
+  R.head('Design moment');
+  let Mdes = Med;
+  if (code === 'BS') { const e = Math.min(0.05 * h, 20); Mdes = Math.max(Med, u.w * e / 1000); R.step('Minimum moment', 'N × emin, emin = 0.05h ≤ 20 mm = ' + fmt(e, 0) + ' mm', fmt(u.w * e / 1000, 1) + ' kNm', 'BS 8110-1 3.8.2.4'); }
+  if (code === 'EC') { const e = Math.max(h / 30, 20); Mdes = Math.max(Med, u.w * e / 1000); R.step('Minimum moment', 'N × e0, e0 = h/30 ≥ 20 mm = ' + fmt(e, 0) + ' mm', fmt(u.w * e / 1000, 1) + ' kNm', 'EN 1992-1-1 6.1(4)'); }
+  R.step('Design moment used', '', fmt(Mdes, 1) + ' kNm', '');
+  R.head('Section capacity');
+  const Ast = n * main.a, d1 = cover + link.d + main.d / 2;
+  R.step('Steel provided', n + ' × ' + main.label + ', half on each face', fmt(Ast, 0) + ' mm² (' + fmt(100 * Ast / (b * h), 2) + '%)', '');
+  const I = interaction(code, b, h, Ast / 2, d1, fc, fy);
+  R.step('Axial capacity (no moment)', I.capExpr, fmt(I.Ncap, 0) + ' kN', code === 'ACI' ? 'ACI 318-19 22.4.2' : code === 'BS' ? 'BS 8110-1 3.8.4.1' : 'EN 1992-1-1 6.1');
+  R.check('Axial load', fmt(u.w, 0) + ' kN', '≤ ' + fmt(I.Ncap, 0) + ' kN', u.w <= I.Ncap, '');
+  const mc = momentCapacityAt(I, u.w);
+  R.check('Moment capacity at this axial load', fmt(Mdes, 1) + ' kNm', '≤ ' + fmt(mc.M, 1) + ' kNm', !mc.over && Mdes <= mc.M, code === 'ACI' ? 'ACI 318-19 22.2, 22.4 (strain compatibility)' : code === 'BS' ? 'BS 8110-1 3.8.4.1' : 'EN 1992-1-1 6.1');
+  R.out.util = mc.over ? 9.99 : Mdes / Math.max(mc.M, 1e-6);
+  R.out.curve = I.pts.filter((q, i) => i % 8 === 0 && q.N <= I.Ncap).map((q) => [r1(q.M), r1(q.N)]);
+  R.out.point = [r1(Mdes), r1(u.w)];
+  R.head('Detailing');
+  const rho = Ast / (b * h);
+  const lims = code === 'ACI' ? [0.01, 0.08, 'ACI 318-19 10.6.1.1'] : code === 'BS' ? [0.004, 0.06, 'BS 8110-1 Table 3.25, 3.12.6.2'] : [Math.max(0.1 * u.w * 1e3 / (0.87 * fy) / (b * h), 0.002), 0.04, 'EN 1992-1-1 9.5.2'];
+  R.check('Steel ratio', fmt(rho * 100, 2) + '%', fmt(lims[0] * 100, 2) + '% to ' + fmt(lims[1] * 100, 1) + '%', rho >= lims[0] && rho <= lims[1], lims[2]);
+  let lmin, smax, lc;
+  if (code === 'ACI') { lmin = main.d > 32 ? 12.7 : 9.5; smax = Math.min(16 * main.d, 48 * link.d, Math.min(b, h)); lc = 'ACI 318-19 25.7.2'; }
+  else if (code === 'BS') { lmin = main.d / 4; smax = 12 * main.d; lc = 'BS 8110-1 3.12.7'; }
+  else { lmin = Math.max(6, main.d / 4); smax = Math.min(20 * main.d, Math.min(b, h), 400); lc = 'EN 1992-1-1 9.5.3'; }
+  R.check('Link size', link.label, '≥ ' + fmt(lmin, 1) + ' mm', link.d >= lmin - 0.05, lc);
+  const s = Math.floor(smax / 25) * 25;
+  R.step('Maximum link spacing', '', s + ' mm', lc);
+  R.summary.push('Main bars: ' + n + ' × ' + main.label + ' (' + fmt(100 * rho, 2) + '%)');
+  R.summary.push('Links: ' + link.label + ' @ ' + s + ' mm maximum');
+  R.summary.push('Utilisation: ' + fmt(R.out.util * 100, 0) + '%');
+  return R;
+}
+
+// ---------------------------------------------------------------- PAD FOOTING (square or rectangular, concentric)
+function footing(code, p) {
+  const R = Result(code, 'footing');
+  const C = CODES[code];
+  const c1 = num(p.cb, 300), c2 = num(p.ch, 300), G = num(p.Gk, 0), Q = num(p.Qk, 0), qa = num(p.qa, 150);
+  const h = num(p.h, 450), cover = num(p.cover, 75), fc = num(p.fc, C.fcDefault), fy = num(p.fy, C.fyDefault), dens = num(p.density, C.density);
+  const B1 = bar(p.bar || '16'), soil = num(p.soilDepth, 0), gs = num(p.soilDensity, 18);
+  R.head('Size from allowable bearing pressure');
+  const over = dens * h / 1000 + gs * soil;
+  R.step('Self-weight + soil over footing', fmt(dens) + ' × ' + fmt(h / 1000, 2) + ' + ' + fmt(gs) + ' × ' + fmt(soil, 2), fmt(over, 1) + ' kPa', '');
+  const Areq = (G + Q) / Math.max(qa - over, 1e-6);
+  R.step('Area required', '(Gk + Qk) / (q allowable − ' + fmt(over, 1) + ')', fmt(Areq, 2) + ' m²', '');
+  let Bx = num(p.B, 0), By = num(p.Lf, 0);
+  if (!(Bx > 0 && By > 0)) { Bx = By = Math.ceil(Math.sqrt(Areq) * 20) / 20; R.step('Size chosen (square)', 'rounded up to 50 mm', fmt(Bx, 2) + ' × ' + fmt(By, 2) + ' m', ''); }
+  else R.step('Size entered', '', fmt(Bx, 2) + ' × ' + fmt(By, 2) + ' m', '');
+  const A = Bx * By;
+  const qs = (G + Q) / A + over;
+  R.check('Service bearing pressure', fmt(qs, 0) + ' kPa', '≤ ' + fmt(qa, 0) + ' kPa', qs <= qa + 0.01, '');
+  R.head('Design pressure');
+  const u = ultimate(code, G, Q);
+  const qu = u.w / A;
+  R.step('Design column load N', u.expr, fmt(u.w, 0) + ' kN', C.comboClause);
+  R.step('Design ground pressure qu', 'N / area (self-weight causes no bending)', fmt(qu, 1) + ' kPa', '');
+  const d = h - cover - B1.d; // average of two layers
+  R.step('Average effective depth d', 'h − cover − one bar', fmt(d, 0) + ' mm', '');
+  const dirs = [
+    { tag: 'X', span: Bx, width: By, col: c1 },
+    { tag: 'Y', span: By, width: Bx, col: c2 }
+  ];
+  const res = [];
+  for (const D of dirs) {
+    R.head('Bending — bars spanning ' + D.tag + ' (' + fmt(D.span, 2) + ' m)');
+    const a = (D.span * 1000 - D.col) / 2; // mm cantilever
+    const M = qu * D.width * Math.pow(a / 1000, 2) / 2;
+    R.step('Moment at column face', 'qu × ' + fmt(D.width, 2) + ' × ' + fmt(a / 1000, 3) + '² / 2', fmt(M, 1) + ' kNm', '');
+    const bw = D.width * 1000;
+    const amin = asMin(code, R, bw, d, h, fc, fy, 'slab', D.tag);
+    const f = flexure(code, R, M, bw, d, h, fc, fy, 'slab', D.tag);
+    const As = f.ok ? Math.max(f.As || 0, amin) : amin;
+    const nb = Math.max(Math.ceil(As / B1.a), 3);
+    const s = Math.floor((bw - 2 * cover - B1.d) / (nb - 1) / 5) * 5;
+    const smax = code === 'ACI' ? Math.min(3 * h, 450) : code === 'BS' ? 750 : Math.min(3 * h, 400);
+    R.check('Bars ' + D.tag + ': ' + nb + ' × ' + B1.label + ' @ ' + s + ' mm', fmt(nb * B1.a, 0) + ' mm²', '≥ ' + fmt(As, 0) + ' mm²; spacing ≤ ' + fmt(smax, 0) + ' mm', nb * B1.a >= As && s <= smax && f.ok, '');
+    // one-way shear at d from face
+    const x = a - d;
+    const V = x > 0 ? qu * D.width * x / 1000 : 0;
+    const Ast = nb * B1.a;
+    let cap, cl, expr;
+    if (code === 'ACI') {
+      const lam = Math.min(Math.sqrt(2 / (1 + 0.004 * d)), 1);
+      cap = 0.75 * Math.min(0.66 * lam * Math.pow(Ast / (bw * d), 1 / 3) * Math.sqrt(fc), 0.42 * Math.sqrt(fc)) * bw * d / 1e3; cl = 'ACI 318-19 13.2.7.2, Table 22.5.5.1(c)'; expr = 'φ 0.66 λs ρw^⅓ √f\'c b d';
+    } else if (code === 'BS') {
+      const pp = Math.min(100 * Ast / (bw * d), 3);
+      cap = 0.79 * Math.pow(pp, 1 / 3) * Math.max(Math.pow(400 / d, 0.25), 0.67) / 1.25 * Math.pow(Math.min(fc, 40) / 25, 1 / 3) * bw * d / 1e3; cl = 'BS 8110-1 3.11.3.4, Table 3.8'; expr = 'vc b d';
+    } else {
+      const k = Math.min(1 + Math.sqrt(200 / d), 2), rho = Math.min(Ast / (bw * d), 0.02);
+      cap = Math.max(0.12 * k * Math.pow(100 * rho * fc, 1 / 3), 0.035 * Math.pow(k, 1.5) * Math.sqrt(fc)) * bw * d / 1e3; cl = 'EN 1992-1-1 6.2.2 (6.2)'; expr = 'VRd,c';
+    }
+    R.check('Beam shear at d from face (' + D.tag + ')', fmt(V, 0) + ' kN', '≤ ' + expr + ' = ' + fmt(cap, 0) + ' kN', V <= cap, cl);
+    res.push({ tag: D.tag, text: nb + ' × ' + B1.label + ' @ ' + s + ' mm', Ast, bw });
+  }
+  R.head('Punching shear');
+  const rhoAvg = Math.sqrt((res[0].Ast / (res[0].bw * d)) * (res[1].Ast / (res[1].bw * d)));
+  const N = u.w * 1e3, quN = qu / 1e3; // N/mm² = MPa per mm²... qu kPa → N/mm² ×1e-3
+  if (code === 'ACI') {
+    const bo = 2 * (c1 + d) + 2 * (c2 + d);
+    const Vu = N - quN * (c1 + d) * (c2 + d);
+    const beta = Math.max(c1, c2) / Math.min(c1, c2), lam = Math.min(Math.sqrt(2 / (1 + 0.004 * d)), 1);
+    const vc = Math.min(0.33, 0.17 * (1 + 2 / beta), 0.083 * (2 + 40 * d / bo)) * lam * Math.sqrt(fc);
+    R.step('Critical perimeter bo (at d/2)', '2(c1 + d) + 2(c2 + d)', fmt(bo, 0) + ' mm', 'ACI 318-19 22.6.4.1');
+    R.check('Punching at d/2', fmt(Vu / 1e3, 0) + ' kN', '≤ φ vc bo d = ' + fmt(0.75 * vc * bo * d / 1e3, 0) + ' kN', Vu <= 0.75 * vc * bo * d, 'ACI 318-19 Table 22.6.5.2');
+  } else if (code === 'BS') {
+    const u0 = 2 * (c1 + c2), v0 = N / (u0 * d), vmax = Math.min(0.8 * Math.sqrt(fc), 5);
+    R.check('Shear at column face', fmt(v0, 2) + ' MPa', '≤ ' + fmt(vmax, 2) + ' MPa', v0 <= vmax, 'BS 8110-1 3.7.7.2');
+    const u1 = 2 * (c1 + 3 * d) + 2 * (c2 + 3 * d), V = N - quN * (c1 + 3 * d) * (c2 + 3 * d);
+    const pp = Math.min(100 * rhoAvg, 3), vc = 0.79 * Math.pow(pp, 1 / 3) * Math.max(Math.pow(400 / d, 0.25), 0.67) / 1.25 * Math.pow(Math.min(fc, 40) / 25, 1 / 3);
+    const inside = (c1 + 6 * d) <= Math.min(Bx, By) * 1000;
+    if (!inside) R.step('Perimeter at 1.5d', 'lies outside the footing — no punching check needed', '', 'BS 8110-1 3.7.7.6');
+    else R.check('Punching at 1.5d (u = ' + fmt(u1, 0) + ' mm)', fmt(Math.max(V, 0) / (u1 * d), 2) + ' MPa', '≤ vc = ' + fmt(vc, 2) + ' MPa', V / (u1 * d) <= vc, 'BS 8110-1 3.7.7.4');
+  } else {
+    const u0 = 2 * (c1 + c2), nu = 0.6 * (1 - fc / 250), fcd = 0.85 * fc / 1.5;
+    const v0 = N / (u0 * d);
+    R.check('Shear at column face', fmt(v0, 2) + ' MPa', '≤ 0.5 ν fcd = ' + fmt(0.5 * nu * fcd, 2) + ' MPa', v0 <= 0.5 * nu * fcd, 'EN 1992-1-1 6.4.5(3)');
+    const u1 = 2 * (c1 + c2) + 4 * Math.PI * d, Ain = c1 * c2 + 2 * (c1 + c2) * 2 * d + Math.PI * 4 * d * d;
+    const V = N - quN * Ain;
+    const k = Math.min(1 + Math.sqrt(200 / d), 2), vrd = Math.max(0.12 * k * Math.pow(100 * Math.min(rhoAvg, 0.02) * fc, 1 / 3), 0.035 * Math.pow(k, 1.5) * Math.sqrt(fc));
+    const inside = (Math.max(c1, c2) + 4 * d) <= Math.min(Bx, By) * 1000;
+    if (!inside) R.step('Basic control perimeter at 2d', 'lies outside the footing — check at a closer perimeter (EN 1992-1-1 6.4.4(2))', '', 'EN 1992-1-1 6.4.4');
+    else R.check('Punching at 2d (u1 = ' + fmt(u1, 0) + ' mm)', fmt(Math.max(V, 0) / (u1 * d), 2) + ' MPa', '≤ vRd,c = ' + fmt(vrd, 2) + ' MPa', V / (u1 * d) <= vrd, 'EN 1992-1-1 6.4.4 (6.47)');
+    R.warn('Eurocode 2 also asks for footing punching checks at perimeters closer than 2d (6.4.4(2)). This version checks the basic perimeter only.');
+  }
+  R.summary.push('Footing: ' + fmt(Bx, 2) + ' × ' + fmt(By, 2) + ' × ' + fmt(h / 1000, 2) + ' m');
+  R.summary.push('Bars spanning X: ' + res[0].text);
+  R.summary.push('Bars spanning Y: ' + res[1].text);
+  R.out = Object.assign(R.out, { Bx, By, qs });
+  return R;
+}
+
+// ---------------------------------------------------------------- AREA LOADS
+// presets: [label, ACI kPa, BS kPa, EC kPa]
+const LIVE_PRESETS = [
+  ['Classrooms', 1.92, 3.0, 3.0],
+  ['Corridors above ground floor', 3.83, 4.0, 4.0],
+  ['Offices', 2.40, 2.5, 3.0],
+  ['Assembly with fixed seats', 2.87, 4.0, 4.0],
+  ['Assembly without fixed seats / halls', 4.79, 5.0, 5.0],
+  ['Stairs and exits', 4.79, 4.0, 3.0],
+  ['Residential', 1.92, 1.5, 2.0],
+  ['Roof — no access except maintenance', 0.96, 0.75, 0.4],
+  ['Roof — with access', 0.96, 1.5, 1.5],
+  ['Storage — light', 6.00, 5.0, 7.5]
+];
+const LIVE_CLAUSE = { ACI: 'ASCE 7-16 Table 4.3-1', BS: 'BS 6399-1 Table 1 / BS 6399-3', EC: 'EN 1991-1-1 Tables 6.2 / 6.10 (recommended values)' };
+
+function areaLoads(code, p) {
+  const R = Result(code, 'loads');
+  const C = CODES[code];
+  const dens = num(p.density, C.density), t = num(p.t, 0);
+  R.head('Dead load');
+  let G = 0;
+  if (t > 0) { const sw = t / 1000 * dens; G += sw; R.step('Slab self-weight', fmt(t, 0) + ' mm × ' + dens + ' kN/m³', fmt(sw, 2) + ' kPa', ''); }
+  for (const it of (p.items || [])) { const v = num(it.v, 0); if (!v && !it.name) continue; G += v; R.step(it.name || 'Item', '', fmt(v, 2) + ' kPa', ''); }
+  R.step('Total dead load Gk', '', fmt(G, 2) + ' kPa', '');
+  R.head('Live load');
+  const Q = num(p.qk, 0);
+  R.step('Imposed load Qk', p.use || 'entered', fmt(Q, 2) + ' kPa', LIVE_CLAUSE[code]);
+  R.head('Design load');
+  const u = ultimate(code, G, Q);
+  R.step('Design area load', u.expr, fmt(u.w, 2) + ' kPa', C.comboClause);
+  R.summary.push('Gk = ' + fmt(G, 2) + ' kPa, Qk = ' + fmt(Q, 2) + ' kPa');
+  R.summary.push('Design load = ' + fmt(u.w, 2) + ' kPa (' + C.combo + ')');
+  R.out = { G, Q, w: u.w };
+  return R;
+}
+
+// ---------------------------------------------------------------- WIND (ASCE 7-16 velocity pressure)
+const EXPOSURE = { B: { a: 7, zg: 365.76 }, C: { a: 9.5, zg: 274.32 }, D: { a: 11.5, zg: 213.36 } };
+function kz(exp, z) { const E = EXPOSURE[exp] || EXPOSURE.C; const zz = Math.max(z, 4.6); return 2.01 * Math.pow(Math.min(zz, E.zg) / E.zg, 2 / E.a); }
+function wind(code, p) {
+  const R = Result(code, 'wind');
+  if (code !== 'ACI') { R.fail('Wind loading for ' + CODES[code].short + ' is not in this version. This project uses ' + CODES[code].name + ', so ASCE 7 wind cannot be mixed in.'); return R; }
+  const V = num(p.V, 0), exp = p.exposure || 'C', h = num(p.hroof, 6), Kzt = num(p.Kzt, 1), Kd = num(p.Kd, 0.85), Ke = num(p.Ke, 1);
+  const GCpi = { enclosed: 0.18, partial: 0.55, open: 0 }[p.enclosure || 'enclosed'];
+  if (!(V > 0)) { R.fail('Enter the basic wind speed V for the site.'); return R; }
+  R.head('Velocity pressure');
+  R.step('Basic wind speed V', 'from the wind map / code for the site', fmt(V, 1) + ' m/s (' + fmt(V * 2.23694, 0) + ' mph)', 'ASCE 7-16 26.5');
+  const K = kz(exp, h);
+  R.step('Kh (exposure ' + exp + ', h = ' + fmt(h, 1) + ' m)', '2.01 (z/zg)^(2/α)', fmt(K, 3), 'ASCE 7-16 Table 26.10-1');
+  const qh = 0.613 * K * Kzt * Kd * Ke * V * V / 1000;
+  R.step('qh', '0.613 Kh Kzt Kd Ke V²', fmt(qh, 3) + ' kPa', 'ASCE 7-16 26.10.2 (26.10-1)');
+  R.step('Internal pressure coefficient', p.enclosure || 'enclosed', '± ' + GCpi, 'ASCE 7-16 Table 26.13-1');
+  R.head('Design pressures p = qh (GCp) − qh (±GCpi)');
+  const rows = [];
+  for (const z of (p.zones || [])) {
+    const g = num(z.gcp, NaN);
+    if (!isFinite(g)) continue;
+    const p1 = qh * g - qh * GCpi, p2 = qh * g + qh * GCpi;
+    const worst = Math.abs(p1) > Math.abs(p2) ? p1 : p2;
+    R.step(z.name || 'Zone', 'GCp = ' + g, fmt(worst, 2) + ' kPa (' + fmt(p1, 2) + ' / ' + fmt(p2, 2) + ')', 'ASCE 7-16 30.3 / 28.3');
+    rows.push({ name: z.name, gcp: g, p: worst });
+  }
+  if (!rows.length) R.warn('Add external pressure coefficients (GCp) for each zone to get design pressures. Take them from the ASCE 7 figure for your building shape and the area of the element.');
+  R.head('Pressure at other heights');
+  for (const z of [3, 6, 9, 12, 15].filter((z) => z <= Math.max(h, 3) + 3)) R.step('qz at ' + z + ' m', 'Kz = ' + fmt(kz(exp, z), 3), fmt(0.613 * kz(exp, z) * Kzt * Kd * Ke * V * V / 1000, 3) + ' kPa', '');
+  R.summary.push('qh = ' + fmt(qh, 3) + ' kPa at ' + fmt(h, 1) + ' m (exposure ' + exp + ')');
+  for (const r of rows) R.summary.push((r.name || 'Zone') + ': ' + fmt(r.p, 2) + ' kPa');
+  R.out = { qh, rows };
+  return R;
+}
+
+// ---------------------------------------------------------------- SEISMIC (ASCE 7-16 equivalent lateral force)
+const SYSTEMS = [
+  ['Concrete special moment frame', 8, 0.0466, 0.9],
+  ['Concrete intermediate moment frame', 5, 0.0466, 0.9],
+  ['Concrete ordinary moment frame', 3, 0.0466, 0.9],
+  ['Special reinforced concrete shear walls (bearing wall system)', 5, 0.0488, 0.75],
+  ['Ordinary reinforced concrete shear walls (bearing wall system)', 4, 0.0488, 0.75],
+  ['Special reinforced masonry shear walls (bearing wall system)', 5, 0.0488, 0.75],
+  ['Intermediate reinforced masonry shear walls (bearing wall system)', 3.5, 0.0488, 0.75],
+  ['Ordinary reinforced masonry shear walls (bearing wall system)', 2, 0.0488, 0.75],
+  ['Steel ordinary moment frame', 3.5, 0.0724, 0.8]
+];
+function seismic(code, p) {
+  const R = Result(code, 'seismic');
+  if (code !== 'ACI') { R.fail('Seismic loading for ' + CODES[code].short + ' is not in this version. This project uses ' + CODES[code].name + ', so ASCE 7 seismic cannot be mixed in.'); return R; }
+  const SDS = num(p.SDS, 0), SD1 = num(p.SD1, 0), TL = num(p.TL, 8), Ie = num(p.Ie, 1);
+  const sys = SYSTEMS[num(p.system, 0)] || SYSTEMS[0];
+  const R_ = num(p.R, sys[1]);
+  const storeys = (p.storeys || []).map((s) => ({ name: s.name, z: num(s.z, 0), w: num(s.w, 0) })).filter((s) => s.z > 0 && s.w > 0).sort((a, b) => a.z - b.z);
+  const hn = storeys.length ? storeys[storeys.length - 1].z : num(p.hn, 0);
+  const W = storeys.reduce((s, x) => s + x.w, 0);
+  if (!(SDS > 0) || !(SD1 > 0)) { R.fail('Enter SDS and SD1 for the site.'); return R; }
+  R.head('Period');
+  R.step('Structural system', sys[0], 'R = ' + R_ + ', Ct = ' + sys[2] + ', x = ' + sys[3], 'ASCE 7-16 Table 12.2-1, Table 12.8-2');
+  const T = sys[2] * Math.pow(hn, sys[3]);
+  R.step('Approximate period Ta', 'Ct hn^x, hn = ' + fmt(hn, 2) + ' m', fmt(T, 3) + ' s', 'ASCE 7-16 12.8.2.1');
+  R.head('Seismic response coefficient');
+  let Cs = SDS / (R_ / Ie);
+  R.step('Cs', 'SDS / (R/Ie)', fmt(Cs, 4), 'ASCE 7-16 12.8.1.1 (12.8-2)');
+  const cmax = T <= TL ? SD1 / (T * (R_ / Ie)) : SD1 * TL / (T * T * (R_ / Ie));
+  const cmin = Math.max(0.044 * SDS * Ie, 0.01);
+  R.step('Upper limit', T <= TL ? 'SD1 / (T (R/Ie))' : 'SD1 TL / (T² (R/Ie))', fmt(cmax, 4), 'ASCE 7-16 (12.8-3/4)');
+  R.step('Lower limit', 'max(0.044 SDS Ie, 0.01)', fmt(cmin, 4), 'ASCE 7-16 (12.8-5)');
+  Cs = Math.max(Math.min(Cs, cmax), cmin);
+  R.step('Cs used', '', fmt(Cs, 4), '');
+  R.head('Base shear and storey forces');
+  R.step('Seismic weight W', 'sum of storey weights', fmt(W, 0) + ' kN', 'ASCE 7-16 12.7.2');
+  const Vb = Cs * W;
+  R.step('Base shear V', 'Cs W', fmt(Vb, 1) + ' kN', 'ASCE 7-16 12.8.1 (12.8-1)');
+  const k = T <= 0.5 ? 1 : T >= 2.5 ? 2 : 1 + (T - 0.5) / 2;
+  const sum = storeys.reduce((s, x) => s + x.w * Math.pow(x.z, k), 0) || 1;
+  const forces = storeys.map((s) => ({ name: s.name, z: s.z, F: Vb * s.w * Math.pow(s.z, k) / sum }));
+  for (const f of forces.slice().reverse()) R.step('F at ' + (f.name || fmt(f.z, 2) + ' m'), 'Cvx V, k = ' + fmt(k, 2), fmt(f.F, 1) + ' kN', 'ASCE 7-16 12.8.3');
+  if (!storeys.length) R.fail('Enter at least one storey with its height above the base and its weight.');
+  R.summary.push('Base shear V = ' + fmt(Vb, 1) + ' kN (Cs = ' + fmt(Cs, 4) + ')');
+  R.summary.push('Period Ta = ' + fmt(T, 3) + ' s');
+  R.out = { V: Vb, Cs, T, forces };
+  return R;
+}
+
+const RUN = { beam, slab, column, footing, loads: areaLoads, wind, seismic };
+function run(type, code, p) {
+  try { return RUN[type](code, p); }
+  catch (e) { const R = Result(code, type); R.fail('Calculation error: ' + (e && e.message || e)); return R; }
+}
+
+// Equivalent concrete strength in another code (for the information-only comparison)
+function convertFc(fromCode, toCode, fc) {
+  const cyl = fromCode === 'BS' ? fc / 1.25 : fc;
+  return toCode === 'BS' ? Math.round(cyl * 1.25) : r1(cyl);
+}
+
+const API = { CODES, selectCode, BARS, bar, run, ultimate, fmt, LIVE_PRESETS, LIVE_CLAUSE, SYSTEMS, EXPOSURE, convertFc, interaction, momentCapacityAt };
+if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.GE = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* GIRDER user interface */
+(function () {
+'use strict';
+const APP_VERSION = '1.0.0';
+const KEY = 'girder.v1';
+const E = window.GE;
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (s) => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? s : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); };
+
+// ---------------------------------------------------------------- storage
+let DB;
+function load() {
+  try { DB = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { DB = null; }
+  if (!DB) DB = { version: 1, settings: { name: '', role: '', bars: 'metric' }, projects: [] };
+  DB.settings = Object.assign({ name: '', role: '', bars: 'metric' }, DB.settings || {});
+}
+let backupTimer = null;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Could not save: storage is full.'); }
+  if (window.girderDesktop) { clearTimeout(backupTimer); backupTimer = setTimeout(() => autoBackup(), 20000); }
+}
+async function autoBackup() {
+  if (!window.girderDesktop) return null;
+  try { const info = await window.girderDesktop.getBackupInfo(); if (!info.folder) return null; return await window.girderDesktop.writeBackup(JSON.stringify(DB, null, 1)); } catch (e) { return null; }
+}
+window.__girderBackupOnClose = autoBackup;
+
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function modal(html, onReady) {
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.innerHTML = '<div class="modal">' + html + '</div>';
+  document.body.appendChild(bg); const close = () => bg.remove(); if (onReady) onReady(bg, close); return close;
+}
+function confirmBox(msg, yes, onYes) {
+  modal('<p style="margin-top:0">' + msg + '</p><div class="row" style="justify-content:flex-end"><button class="btn light" data-n>Cancel</button><button class="btn red" data-y>' + esc(yes) + '</button></div>', (bg, close) => {
+    bg.querySelector('[data-n]').onclick = close; bg.querySelector('[data-y]').onclick = () => { close(); onYes(); };
+  });
+}
+const info = (title, body) => '<details class="info"><summary>' + esc(title) + '</summary><div>' + body + '</div></details>';
+
+// ---------------------------------------------------------------- reference data
+const COUNTRIES = ['Jamaica', 'Other Caribbean', 'USA', 'UK', 'Europe', 'Other'];
+const PARISHES = ['Kingston', 'St Andrew', 'St Thomas', 'Portland', 'St Mary', 'St Ann', 'Trelawny', 'St James', 'Hanover', 'Westmoreland', 'St Elizabeth', 'Manchester', 'Clarendon', 'St Catherine'];
+const PTYPES = ['School', 'Health facility', 'Office / public building', 'Housing', 'Commercial', 'Road / drainage', 'Other'];
+const TYPES = {
+  loads: { label: 'Area loads', prefix: 'L', icon: '▤' },
+  wind: { label: 'Wind', prefix: 'W', icon: '≋' },
+  seismic: { label: 'Seismic', prefix: 'E', icon: '∿' },
+  beam: { label: 'Beam', prefix: 'B', icon: '━' },
+  slab: { label: 'Slab', prefix: 'S', icon: '▭' },
+  column: { label: 'Column', prefix: 'C', icon: '┃' },
+  footing: { label: 'Pad footing', prefix: 'F', icon: '▟' }
+};
+const STATUS = ['Draft', 'Checked', 'Signed off', 'Superseded'];
+const statusPill = (s) => '<span class="pill ' + ({ Draft: '', Checked: 'blue', 'Signed off': 'ok', Superseded: 'warn' }[s] || '') + '">' + esc(s) + '</span>';
+const resultPill = (ok) => ok ? '<span class="pill ok">PASS</span>' : '<span class="pill bad">DOES NOT PASS</span>';
+
+function barOpts() { return E.BARS[DB.settings.bars === 'imperial' ? 'imperial' : 'metric'].map((b) => [b.id, b.label]); }
+function barDef(metric) { if (DB.settings.bars !== 'imperial') return metric; return { '10': '#3', '12': '#4', '16': '#5', '20': '#6', '25': '#8' }[metric] || '#5'; }
+function supportOpts(code, member) {
+  const o = [['ss', 'Simply supported'], ['end', 'Continuous — end span'], ['int', 'Continuous — interior span'], ['cant', 'Cantilever'], ['user', 'From analysis (enter moments)']];
+  return code === 'EC' ? o.filter((x) => ['ss', 'cant', 'user'].includes(x[0])) : o;
+}
+const deflOpts = [['ss', 'Simply supported'], ['end', 'End span'], ['int', 'Interior span'], ['cant', 'Cantilever']];
+
+// ---------------------------------------------------------------- form definitions
+// field: {k,label,unit,t:'num'|'sel'|'text'|'list',opts,def,show(v),hint}
+function fields(type, code) {
+  const C = E.CODES[code];
+  const mat = [
+    { h: 'Materials' },
+    { k: 'fc', label: 'Concrete ' + C.concrete, t: 'sel', opts: C.fcGrades.map(([v, l]) => [String(v), l]), def: String(C.fcDefault) },
+    { k: 'fy', label: 'Main steel yield strength', t: 'sel', opts: C.fyGrades.map(([v, l]) => [String(v), l]), def: String(C.fyDefault) }
+  ];
+  const user = (v) => v.support === 'user';
+  if (type === 'beam') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Beam B1', wide: true },
+    { h: 'Span and section' },
+    { k: 'L', label: 'Span', unit: 'm', t: 'num', def: 5 },
+    { k: 'support', label: 'Support condition', t: 'sel', opts: supportOpts(code), def: 'ss' },
+    { k: 'b', label: 'Width b', unit: 'mm', t: 'num', def: 230 },
+    { k: 'h', label: 'Overall depth h', unit: 'mm', t: 'num', def: 450 },
+    { k: 'cover', label: 'Cover to links', unit: 'mm', t: 'num', def: 40 },
+    { h: 'Loads (characteristic, not factored)' },
+    { k: 'gk', label: 'Dead line load (walls, etc.)', unit: 'kN/m', t: 'num', def: 0, hint: 'Self-weight is added for you' },
+    { k: 'qk', label: 'Live line load', unit: 'kN/m', t: 'num', def: 0 },
+    { k: 'trib', label: 'Floor / roof width carried', unit: 'm', t: 'num', def: 0 },
+    { k: 'gkA', label: 'Floor / roof dead load', unit: 'kPa', t: 'num', def: 0 },
+    { k: 'qkA', label: 'Floor / roof live load', unit: 'kPa', t: 'num', def: 0 },
+    { h: 'Design values from analysis', show: user },
+    { k: 'Msag', label: 'Span moment M+ (design)', unit: 'kNm', t: 'num', def: 0, show: user },
+    { k: 'Mhog', label: 'Support moment M− (design)', unit: 'kNm', t: 'num', def: 0, show: user },
+    { k: 'V', label: 'Shear V (design)', unit: 'kN', t: 'num', def: 0, show: user },
+    { k: 'defl', label: 'Span type for deflection', t: 'sel', opts: deflOpts, def: 'ss', show: user },
+    ...mat,
+    { k: 'fyv', label: 'Link yield strength', t: 'sel', opts: C.fyGrades.map(([v, l]) => [String(v), l]), def: String(C.fyvDefault) },
+    { h: 'Bars' },
+    { k: 'bar', label: 'Bottom bar size', t: 'sel', opts: barOpts(), def: barDef('16') },
+    { k: 'topBar', label: 'Top bar size', t: 'sel', opts: barOpts(), def: barDef('12') },
+    { k: 'link', label: 'Link size', t: 'sel', opts: barOpts(), def: barDef('10') },
+    { k: 'legs', label: 'Link legs', t: 'sel', opts: [['2', '2 legs'], ['3', '3 legs'], ['4', '4 legs']], def: '2' },
+    { k: 'agg', label: 'Max. aggregate size', unit: 'mm', t: 'num', def: 20 }
+  ];
+  if (type === 'slab') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Slab S1', wide: true },
+    { h: 'Span and thickness (one-way, per metre width)' },
+    { k: 'L', label: 'Span', unit: 'm', t: 'num', def: 3.5 },
+    { k: 'support', label: 'Support condition', t: 'sel', opts: supportOpts(code), def: 'ss' },
+    { k: 'h', label: 'Thickness h', unit: 'mm', t: 'num', def: 150 },
+    { k: 'cover', label: 'Cover', unit: 'mm', t: 'num', def: 25 },
+    { h: 'Loads (characteristic, not factored)' },
+    { k: 'gkA', label: 'Finishes, services, partitions', unit: 'kPa', t: 'num', def: 1.5, hint: 'Self-weight is added for you' },
+    { k: 'qkA', label: 'Live load', unit: 'kPa', t: 'num', def: code === 'ACI' ? 1.92 : 3 },
+    { h: 'Design values from analysis (per metre)', show: user },
+    { k: 'Msag', label: 'Span moment M+ (design)', unit: 'kNm/m', t: 'num', def: 0, show: user },
+    { k: 'Mhog', label: 'Support moment M− (design)', unit: 'kNm/m', t: 'num', def: 0, show: user },
+    { k: 'V', label: 'Shear V (design)', unit: 'kN/m', t: 'num', def: 0, show: user },
+    { k: 'defl', label: 'Span type for deflection', t: 'sel', opts: deflOpts, def: 'ss', show: user },
+    ...mat,
+    { h: 'Bars' },
+    { k: 'bar', label: 'Main bar size', t: 'sel', opts: barOpts(), def: barDef('12') },
+    { k: 'distBar', label: 'Distribution bar size', t: 'sel', opts: barOpts(), def: barDef('10') }
+  ];
+  if (type === 'column') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Column C1', wide: true },
+    { h: 'Section and height' },
+    { k: 'b', label: 'Width b', unit: 'mm', t: 'num', def: 300 },
+    { k: 'h', label: 'Depth h (direction of bending)', unit: 'mm', t: 'num', def: 300 },
+    { k: 'cover', label: 'Cover to links', unit: 'mm', t: 'num', def: 40 },
+    { k: 'lu', label: 'Clear height', unit: 'm', t: 'num', def: 3 },
+    { k: 'k', label: 'Effective length factor', t: 'num', def: 1, hint: 'Braced frames: 1.0 or less' },
+    { k: 'braced', label: 'Frame', t: 'sel', opts: [['yes', 'Braced (walls or bracing take sideways load)'], ['no', 'Unbraced (sway frame)']], def: 'yes' },
+    { k: 'ends', label: 'End moments', t: 'sel', opts: [['single', 'Equal, single curvature / not known'], ['zero', 'Moment at one end only'], ['double', 'Equal, double curvature']], def: 'single', show: (v) => v.braced !== 'no' },
+    { h: 'Loads' },
+    { k: 'Gk', label: 'Dead axial load', unit: 'kN', t: 'num', def: 400 },
+    { k: 'Qk', label: 'Live axial load', unit: 'kN', t: 'num', def: 150 },
+    { k: 'M', label: 'Design moment from analysis', unit: 'kNm', t: 'num', def: 0 },
+    ...mat,
+    { h: 'Bars' },
+    { k: 'bar', label: 'Main bar size', t: 'sel', opts: barOpts(), def: barDef('16') },
+    { k: 'nBars', label: 'Number of main bars', t: 'num', def: 4, hint: 'Even number, half on each face' },
+    { k: 'link', label: 'Link size', t: 'sel', opts: barOpts(), def: barDef('10') }
+  ];
+  if (type === 'footing') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Footing F1', wide: true },
+    { h: 'Column and loads (characteristic, not factored)' },
+    { k: 'cb', label: 'Column size (X)', unit: 'mm', t: 'num', def: 300 },
+    { k: 'ch', label: 'Column size (Y)', unit: 'mm', t: 'num', def: 300 },
+    { k: 'Gk', label: 'Dead load from column', unit: 'kN', t: 'num', def: 400 },
+    { k: 'Qk', label: 'Live load from column', unit: 'kN', t: 'num', def: 150 },
+    { h: 'Ground' },
+    { k: 'qa', label: 'Allowable bearing pressure', unit: 'kPa', t: 'num', def: 150, hint: 'From the soil report' },
+    { k: 'soilDepth', label: 'Soil over footing', unit: 'm', t: 'num', def: 0.6 },
+    { k: 'soilDensity', label: 'Soil unit weight', unit: 'kN/m³', t: 'num', def: 18 },
+    { h: 'Footing' },
+    { k: 'h', label: 'Thickness h', unit: 'mm', t: 'num', def: 450 },
+    { k: 'cover', label: 'Cover (cast against ground)', unit: 'mm', t: 'num', def: 75 },
+    { k: 'B', label: 'Size X (blank = size for me)', unit: 'm', t: 'num', def: '' },
+    { k: 'Lf', label: 'Size Y (blank = size for me)', unit: 'm', t: 'num', def: '' },
+    ...mat,
+    { h: 'Bars' },
+    { k: 'bar', label: 'Bar size (both ways)', t: 'sel', opts: barOpts(), def: barDef('16') }
+  ];
+  if (type === 'loads') {
+    const presets = E.LIVE_PRESETS.map((p, i) => [String(i), p[0] + ' — ' + E.fmt(p[{ ACI: 1, BS: 2, EC: 3 }[code]], 2) + ' kPa']);
+    return [
+      { k: 'name', label: 'Floor / roof name', t: 'text', def: 'First floor — classrooms', wide: true },
+      { h: 'Dead load build-up' },
+      { k: 't', label: 'Concrete slab thickness (0 if none)', unit: 'mm', t: 'num', def: 150 },
+      { k: 'items', label: 'Other dead loads', t: 'list', cols: [['name', 'Item'], ['v', 'kPa']], def: [{ name: 'Screed and floor finish', v: 1.2 }, { name: 'Ceiling and services', v: 0.3 }] },
+      { h: 'Live load' },
+      { k: 'preset', label: 'Use', t: 'sel', opts: [['', 'Enter my own value']].concat(presets), def: '0' },
+      { k: 'qk', label: 'Live load Qk', unit: 'kPa', t: 'num', def: E.LIVE_PRESETS[0][{ ACI: 1, BS: 2, EC: 3 }[code]] }
+    ];
+  }
+  if (type === 'wind') return [
+    { k: 'name', label: 'Building / element', t: 'text', def: 'Block A roof', wide: true },
+    { h: 'Site and building' },
+    { k: 'V', label: 'Basic wind speed V', unit: 'm/s', t: 'num', def: '', hint: 'From the code wind map for the site and risk category' },
+    { k: 'exposure', label: 'Exposure', t: 'sel', opts: [['B', 'B — towns, wooded areas'], ['C', 'C — open terrain'], ['D', 'D — flat, facing open sea']], def: 'C' },
+    { k: 'hroof', label: 'Mean roof height', unit: 'm', t: 'num', def: 6 },
+    { k: 'Kzt', label: 'Topographic factor Kzt', t: 'num', def: 1, hint: 'Above 1 on hills and escarpments' },
+    { k: 'Kd', label: 'Directionality factor Kd', t: 'num', def: 0.85 },
+    { k: 'enclosure', label: 'Enclosure', t: 'sel', opts: [['enclosed', 'Enclosed (GCpi ±0.18)'], ['partial', 'Partially enclosed (GCpi ±0.55)'], ['open', 'Open (GCpi 0)']], def: 'enclosed' },
+    { h: 'Zones' },
+    { k: 'zones', label: 'External pressure coefficients GCp', t: 'list', cols: [['name', 'Zone'], ['gcp', 'GCp']], def: [{ name: 'Roof — interior', gcp: '' }, { name: 'Roof — edge', gcp: '' }, { name: 'Roof — corner', gcp: '' }, { name: 'Wall', gcp: '' }] }
+  ];
+  if (type === 'seismic') return [
+    { k: 'name', label: 'Building', t: 'text', def: 'Block A', wide: true },
+    { h: 'Site' },
+    { k: 'SDS', label: 'SDS', t: 'num', def: '', hint: 'Design spectral acceleration, short period' },
+    { k: 'SD1', label: 'SD1', t: 'num', def: '', hint: 'Design spectral acceleration, 1 second' },
+    { k: 'TL', label: 'Long-period transition TL', unit: 's', t: 'num', def: 8 },
+    { k: 'Ie', label: 'Importance factor Ie', t: 'sel', opts: [['1', '1.00 — Risk category I / II'], ['1.25', '1.25 — Risk category III (e.g. many schools)'], ['1.5', '1.50 — Risk category IV (essential facilities)']], def: '1.25' },
+    { h: 'Structure' },
+    { k: 'system', label: 'Lateral system', t: 'sel', opts: E.SYSTEMS.map((s, i) => [String(i), s[0] + ' (R = ' + s[1] + ')']), def: '2' },
+    { k: 'R', label: 'R (blank = from system)', t: 'num', def: '' },
+    { k: 'storeys', label: 'Storeys (top to bottom is fine)', t: 'list', cols: [['name', 'Level'], ['z', 'Height m'], ['w', 'Weight kN']], def: [{ name: 'Roof', z: 6.6, w: '' }, { name: 'First floor', z: 3.3, w: '' }] }
+  ];
+  return [];
+}
+const flat = (fs) => fs.filter((f) => f.k);
+function defaults(type, code) { const o = {}; for (const f of flat(fields(type, code))) o[f.k] = Array.isArray(f.def) ? JSON.parse(JSON.stringify(f.def)) : f.def; return o; }
+
+// ---------------------------------------------------------------- router
+function go(h) { location.hash = h; }
+window.addEventListener('hashchange', render);
+function route() { return (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean); }
+function proj(id) { return DB.projects.find((p) => p.id === id); }
+
+function shell(active, body) {
+  $('#app').innerHTML =
+    '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
+    '<nav><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<main class="wrap">' + body + '</main>';
+}
+const LOGO = '<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#EA580C"/><path d="M14 14h36v8H37v20h13v8H14v-8h13V22H14z" fill="#fff"/></svg>';
+
+function render() {
+  load();
+  const r = route();
+  window.scrollTo(0, 0);
+  if (!DB.settings.name) return firstRun();
+  if (r[0] === 'codes') return viewCodes();
+  if (r[0] === 'settings') return viewSettings();
+  if (r[0] === 'p' && proj(r[1])) {
+    const P = proj(r[1]);
+    if (r[2] === 'new' && TYPES[r[3]]) return viewCalc(P, null, r[3]);
+    if (r[2] === 'c') { const c = P.calcs.find((x) => x.id === r[3]); if (c) return r[4] === 'compare' ? viewCompare(P, c) : viewCalc(P, c, c.type); }
+    if (r[2] === 'register') return viewRegister(P);
+    if (r[2] === 'edit') return viewProjectForm(P);
+    return viewProject(P);
+  }
+  if (r[0] === 'newproject') return viewProjectForm(null);
+  return viewHome();
+}
+
+// ---------------------------------------------------------------- first run
+function firstRun() {
+  shell('', '<div class="card" style="max-width:520px;margin:40px auto"><h1>Welcome to GIRDER</h1><p class="muted">Tell GIRDER who you are. Your name goes on every calculation sheet you prepare.</p>' +
+    '<label class="f"><span>Your name</span><input id="fn" placeholder="e.g. Fabian Lewis"></label>' +
+    '<label class="f"><span>Your role</span><input id="fr" placeholder="e.g. Project Manager"></label>' +
+    '<label class="f"><span>Bar sizes</span><select id="fb"><option value="metric">Metric (10, 12, 16 mm …)</option><option value="imperial">Imperial (#3, #4, #5 …)</option></select></label>' +
+    '<button class="btn" id="go">Start</button></div>');
+  $('#go').onclick = () => {
+    const n = $('#fn').value.trim(); if (!n) { toast('Enter your name'); return; }
+    DB.settings.name = n; DB.settings.role = $('#fr').value.trim(); DB.settings.bars = $('#fb').value; save(); render();
+  };
+}
+
+// ---------------------------------------------------------------- home
+function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ', ' + DB.settings.name.split(' ')[0]; }
+function viewHome() {
+  const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+  let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
+  if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
+  h += '<div class="grid g2">';
+  for (const p of ps) {
+    const n = p.calcs.filter((c) => c.status !== 'Superseded').length, bad = p.calcs.filter((c) => c.status !== 'Superseded' && !c.ok).length, so = p.calcs.filter((c) => c.status === 'Signed off').length;
+    h += '<div class="card proj" data-p="' + p.id + '"><h2>' + esc(p.name) + '</h2><div class="muted">' + esc([p.location, p.country].filter(Boolean).join(', ')) + (p.client ? ' · ' + esc(p.client) : '') + '</div>' +
+      '<div class="row" style="margin-top:10px"><span class="pill navy">' + esc(p.code ? E.CODES[p.code].short : 'No code chosen') + '</span><span class="pill">' + n + ' calculation' + (n === 1 ? '' : 's') + '</span>' +
+      (bad ? '<span class="pill bad">' + bad + ' not passing</span>' : '') + (so ? '<span class="pill ok">' + so + ' signed off</span>' : '') + '</div></div>';
+  }
+  shell('home', h + '</div>');
+  document.querySelectorAll('[data-p]').forEach((el) => { el.onclick = () => go('#/p/' + el.dataset.p); });
+}
+
+// ---------------------------------------------------------------- project form
+function viewProjectForm(P) {
+  const p = P || { name: '', client: '', location: '', country: 'Jamaica', ptype: 'School', contractCode: '', ref: '' };
+  const opt = (arr, v) => arr.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
+  shell('home', '<h1>' + (P ? 'Edit project' : 'New project') + '</h1><div class="card" style="max-width:640px">' +
+    '<label class="f"><span>Project name</span><input id="pn" value="' + esc(p.name) + '" placeholder="e.g. Carisbrook Primary and Infant — repairs"></label>' +
+    '<div class="fg"><label class="f"><span>Project / contract no.</span><input id="pref" value="' + esc(p.ref || '') + '"></label>' +
+    '<label class="f"><span>Client</span><input id="pc" value="' + esc(p.client) + '"></label>' +
+    '<label class="f"><span>Project type</span><select id="pt">' + opt(PTYPES, p.ptype) + '</select></label></div>' +
+    '<div class="fg"><label class="f"><span>Country</span><select id="pco">' + opt(COUNTRIES, p.country) + '</select></label>' +
+    '<label class="f"><span>Parish / town</span><input id="pl" list="parishes" value="' + esc(p.location) + '"><datalist id="parishes">' + PARISHES.map((x) => '<option>' + x + '</option>').join('') + '</datalist></label></div>' +
+    '<label class="f"><span>Design code named in the contract</span><select id="pcc"><option value="">Not stated — choose from the location</option>' +
+    Object.values(E.CODES).map((c) => '<option value="' + c.id + '"' + (p.contractCode === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>' +
+    '<div id="codepick"></div>' +
+    info('How the code is chosen', 'If the contract documents name a design code, GIRDER uses it. If they do not, GIRDER uses the code that applies where the project is built. For Jamaica that is ACI 318 with ASCE 7, because the National Building Code is based on the International Building Code. Once the first calculation is saved the code is locked, so every calculation in the project is done to the same code.') +
+    '<div class="row"><button class="btn" id="sv">' + (P ? 'Save changes' : 'Create project') + '</button><a class="btn light" href="' + (P ? '#/p/' + P.id : '#/') + '">Cancel</a>' +
+    (P ? '<button class="btn red" id="del" style="margin-left:auto">Delete project</button>' : '') + '</div></div>');
+  const upd = () => {
+    const sel = E.selectCode({ contractCode: $('#pcc').value, country: $('#pco').value });
+    const locked = P && P.codeLocked;
+    $('#codepick').innerHTML = '<div class="banner ' + (sel.code ? 'navy' : 'warn') + '">' + (sel.code ? 'Governing code: ' + esc(E.CODES[sel.code].name) : 'Choose the code named in the contract') + '<div style="font-weight:500;font-size:13px;margin-top:3px">' + esc(sel.reason) + '</div></div>' +
+      (locked && P.code !== sel.code && sel.code ? '<div class="banner warn">This project is locked to ' + esc(E.CODES[P.code].short) + '. Saving will change the code and mark the existing calculations as Superseded.</div>' : '');
+  };
+  ['#pcc', '#pco'].forEach((s) => { $(s).onchange = upd; }); upd();
+  $('#sv').onclick = () => {
+    const name = $('#pn').value.trim(); if (!name) { toast('Enter a project name'); return; }
+    const sel = E.selectCode({ contractCode: $('#pcc').value, country: $('#pco').value });
+    if (!sel.code) { toast('Choose the design code named in the contract'); return; }
+    const doSave = () => {
+      const t = P || { id: uid(), calcs: [], created: new Date().toISOString(), seq: {} };
+      Object.assign(t, { name, ref: $('#pref').value.trim(), client: $('#pc').value.trim(), ptype: $('#pt').value, country: $('#pco').value, location: $('#pl').value.trim(), contractCode: $('#pcc').value, code: sel.code, codeReason: sel.reason, updated: new Date().toISOString() });
+      if (!P) DB.projects.push(t);
+      save(); go('#/p/' + t.id);
+    };
+    if (P && P.codeLocked && P.code !== sel.code) {
+      confirmBox('Change the design code from ' + esc(E.CODES[P.code].short) + ' to ' + esc(E.CODES[sel.code].short) + '? All ' + P.calcs.length + ' existing calculations will be marked Superseded and kept for the record.', 'Change code', () => {
+        P.calcs.forEach((c) => { c.status = 'Superseded'; }); P.codeLocked = false; doSave();
+      });
+    } else doSave();
+  };
+  if (P) $('#del').onclick = () => confirmBox('Delete <b>' + esc(P.name) + '</b> and all ' + P.calcs.length + ' calculations? This cannot be undone.', 'Delete', () => { DB.projects = DB.projects.filter((x) => x !== P); save(); go('#/'); });
+}
+
+// ---------------------------------------------------------------- project overview
+function projTabs(P, on) {
+  return '<div class="tabs"><a href="#/p/' + P.id + '" class="' + (on === 'ov' ? 'on' : '') + '">Overview</a><a href="#/p/' + P.id + '/register" class="' + (on === 'reg' ? 'on' : '') + '">Calculation register</a></div>';
+}
+function viewProject(P) {
+  const C = E.CODES[P.code];
+  const live = P.calcs.filter((c) => c.status !== 'Superseded');
+  let h = '<div class="row" style="justify-content:space-between"><div><h1 style="margin-bottom:2px">' + esc(P.name) + '</h1><div class="muted">' + esc([P.ref, P.ptype, P.location, P.country, P.client].filter(Boolean).join(' · ')) + '</div></div><a class="btn light sm" href="#/p/' + P.id + '/edit">Edit project</a></div><div style="height:12px"></div>' + projTabs(P, 'ov');
+  h += '<div class="card codebox"><div class="row" style="justify-content:space-between"><div><div class="muted">Governing design code</div><h2 style="margin:2px 0">' + esc(C.name) + '</h2><div class="muted">' + esc(P.codeReason || '') + '</div></div>' +
+    '<div class="lock">' + (P.codeLocked ? '🔒 Locked' : 'Locks when the first calculation is saved') + '</div></div>' +
+    info('Why one code per project', 'Each code sets its load factors and its strength factors to work together. Taking loads from one code and member strengths from another can give a design that looks right but is not safe. GIRDER keeps every calculation in a project on the same code. To see how another code would treat the same element, open the calculation and use Compare — those results are for information only.') + '</div>';
+  h += '<h3>New calculation</h3><div class="grid g2">';
+  const groups = [['Loads', ['loads', 'wind', 'seismic']], ['Reinforced concrete', ['beam', 'slab', 'column', 'footing']]];
+  for (const [g, ts] of groups) {
+    h += '<div class="card"><h2>' + g + '</h2><div class="row">';
+    for (const t of ts) {
+      const avail = !((t === 'wind' && !C.wind) || (t === 'seismic' && !C.seismic));
+      h += avail ? '<a class="btn sec" href="#/p/' + P.id + '/new/' + t + '">' + TYPES[t].icon + ' ' + TYPES[t].label + '</a>' : '<span class="btn light" title="Not in this version for ' + esc(C.short) + '">' + TYPES[t].label + ' — later phase</span>';
+    }
+    h += '</div></div>';
+  }
+  h += '</div>';
+  h += '<h3>Recent calculations</h3>' + registerTable(P, live.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || '')).slice(0, 8));
+  shell('home', h); bindRegister(P);
+}
+
+// ---------------------------------------------------------------- register
+function registerTable(P, list) {
+  if (!list.length) return '<div class="card empty">No calculations yet.</div>';
+  let h = '<div class="card" style="padding:0;overflow:auto"><table><tr><th>Ref</th><th>Element</th><th>Type</th><th>Result</th><th>Status</th><th>Updated</th></tr>';
+  for (const c of list) h += '<tr class="clk" data-c="' + c.id + '"><td><b>' + esc(c.ref) + '</b></td><td>' + esc(c.name) + '<div class="muted">' + esc((c.summary || []).slice(0, 2).join(' · ')) + '</div></td><td>' + esc(TYPES[c.type].label) + '</td><td>' + resultPill(c.ok) + '</td><td>' + statusPill(c.status) + '</td><td>' + fmtDate(c.updated) + '</td></tr>';
+  return h + '</table></div>';
+}
+function bindRegister(P) { document.querySelectorAll('[data-c]').forEach((el) => { el.onclick = () => go('#/p/' + P.id + '/c/' + el.dataset.c); }); }
+function viewRegister(P) {
+  const filt = sessionStorage.getItem('girder.regfilter') || 'all';
+  let list = P.calcs.slice().sort((a, b) => a.ref.localeCompare(b.ref, undefined, { numeric: true }));
+  if (filt !== 'all') list = list.filter((c) => filt === 'open' ? c.status !== 'Signed off' && c.status !== 'Superseded' : c.status === filt);
+  let h = '<h1 style="margin-bottom:2px">' + esc(P.name) + '</h1><div class="muted" style="margin-bottom:12px">' + esc(E.CODES[P.code].name) + '</div>' + projTabs(P, 'reg');
+  h += '<div class="row" style="margin-bottom:12px"><select id="rf" style="width:auto">' + [['all', 'All calculations'], ['open', 'Not yet signed off'], ['Signed off', 'Signed off'], ['Superseded', 'Superseded']].map(([v, l]) => '<option value="' + v + '"' + (v === filt ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<button class="btn light" id="prr">Print register</button><button class="btn light" id="csv">Export CSV</button></div>';
+  shell('home', h + registerTable(P, list));
+  bindRegister(P);
+  $('#rf').onchange = () => { sessionStorage.setItem('girder.regfilter', $('#rf').value); render(); };
+  $('#prr').onclick = () => printRegister(P, list);
+  $('#csv').onclick = () => {
+    const rows = [['Ref', 'Element', 'Type', 'Code', 'Result', 'Status', 'Prepared by', 'Checked by', 'Signed off by', 'Updated', 'Summary']].concat(list.map((c) => [c.ref, c.name, TYPES[c.type].label, E.CODES[c.code].short, c.ok ? 'PASS' : 'DOES NOT PASS', c.status, c.preparedBy || '', c.checkedBy || '', c.signedBy || '', fmtDate(c.updated), (c.summary || []).join('; ')]));
+    download(P.name.replace(/[^\w\- ]+/g, '') + ' - calculation register.csv', rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv');
+  };
+}
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+
+// ---------------------------------------------------------------- calculation view
+function fieldHtml(f, v, locked) {
+  const val = v[f.k];
+  const lab = '<span>' + esc(f.label) + (f.unit ? ' <em>(' + esc(f.unit) + ')</em>' : '') + '</span>';
+  const dis = locked ? ' disabled' : '';
+  if (f.t === 'sel') return '<label class="f" data-k="' + f.k + '">' + lab + '<select name="' + f.k + '"' + dis + '>' + f.opts.map(([o, l]) => '<option value="' + esc(o) + '"' + (String(val) === String(o) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
+  if (f.t === 'list') {
+    const rows = (val || []);
+    const three = f.cols.length === 3;
+    let h = '<div class="f" data-k="' + f.k + '" style="grid-column:1/-1;margin-bottom:10px">' + lab.replace('<span>', '<span style="display:block;font-size:12.5px;font-weight:700;color:#334155;margin-bottom:4px">');
+    h += '<div class="list-row' + (three ? ' three' : '') + ' muted" style="font-weight:700">' + f.cols.map((c) => '<div>' + esc(c[1]) + '</div>').join('') + '<div></div></div>';
+    rows.forEach((r, i) => {
+      h += '<div class="list-row' + (three ? ' three' : '') + '">' + f.cols.map((c, j) => '<input data-list="' + f.k + '" data-i="' + i + '" data-c="' + c[0] + '" value="' + esc(r[c[0]]) + '"' + (j > 0 ? ' inputmode="decimal"' : '') + dis + '>').join('') + (locked ? '<div></div>' : '<button class="x" data-del="' + f.k + '" data-i="' + i + '" title="Remove">✕</button>') + '</div>';
+    });
+    if (!locked) h += '<button class="btn light sm" data-add="' + f.k + '">＋ Add row</button>';
+    return h + '</div>';
+  }
+  return '<label class="f" data-k="' + f.k + '"' + (f.wide ? ' style="grid-column:1/-1"' : '') + '>' + lab + '<input name="' + f.k + '" value="' + esc(val) + '"' + (f.t === 'num' ? ' inputmode="decimal"' : '') + dis + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + '>' + (f.hint && f.t === 'num' ? '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(f.hint) + '</div>' : '') + '</label>';
+}
+function formHtml(type, code, v, locked) {
+  const fs = fields(type, code);
+  let h = '', open = false;
+  for (const f of fs) {
+    if (f.show && !f.show(v)) continue;
+    if (f.h) { if (open) h += '</div>'; h += '<h3>' + esc(f.h) + '</h3><div class="fg">'; open = true; continue; }
+    if (!open) { h += '<div class="fg">'; open = true; }
+    h += fieldHtml(f, v, locked);
+  }
+  return h + (open ? '</div>' : '');
+}
+function stepsTable(R) {
+  let h = '<table><tr><th>Item</th><th>Formula / basis</th><th>Value</th><th>Clause</th></tr>';
+  for (const s of R.steps) {
+    if (s.head) { h += '<tr class="hd"><td colspan="4">' + esc(s.head) + '</td></tr>'; continue; }
+    if (s.check) { const c = s.check; h += '<tr class="ck ' + (c.ok ? 'ok' : 'bad') + '"><td><b>' + (c.ok ? '✔ ' : '✘ ') + esc(c.label) + '</b>' + (c.note ? '<div style="font-size:12px">' + esc(c.note) + '</div>' : '') + '</td><td>' + esc(c.demand) + '</td><td class="v">' + esc(c.capacity) + '<div>' + (c.ok ? 'OK' : 'NOT OK') + '</div></td><td class="cl">' + esc(c.clause) + '</td></tr>'; continue; }
+    h += '<tr><td>' + esc(s.label) + '</td><td>' + esc(s.expr) + '</td><td class="v">' + esc(s.value) + '</td><td class="cl">' + esc(s.clause) + '</td></tr>';
+  }
+  return h + '</table>';
+}
+function interactionSvg(R) {
+  if (!R.out || !R.out.curve || !R.out.curve.length) return '';
+  const pts = R.out.curve, P = R.out.point;
+  const mx = Math.max(...pts.map((p) => p[0]), P[0]) * 1.15 || 1, nmax = Math.max(...pts.map((p) => p[1]), P[1]) * 1.1 || 1, nmin = Math.min(0, ...pts.map((p) => p[1]));
+  const W = 400, H = 260, L = 46, B = 30;
+  const x = (m) => L + (W - L - 10) * m / mx, y = (n) => H - B - (H - B - 10) * (n - nmin) / (nmax - nmin);
+  const line = pts.filter((p) => p[0] >= 0).map((p) => x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ');
+  return '<h3>Interaction diagram</h3><svg class="ia" viewBox="0 0 ' + W + ' ' + H + '"><line x1="' + L + '" y1="' + y(0) + '" x2="' + (W - 10) + '" y2="' + y(0) + '" stroke="#94A3B8"/><line x1="' + L + '" y1="10" x2="' + L + '" y2="' + (H - B) + '" stroke="#94A3B8"/>' +
+    '<polyline points="' + line + '" fill="none" stroke="#0B2545" stroke-width="2.5"/>' +
+    '<circle cx="' + x(P[0]) + '" cy="' + y(P[1]) + '" r="6" fill="' + (R.out.util <= 1 ? '#15803D' : '#DC2626') + '"/>' +
+    '<text x="' + (W / 2) + '" y="' + (H - 6) + '" font-size="12" text-anchor="middle" fill="#334155">Moment kNm (max ' + Math.round(mx / 1.15) + ')</text>' +
+    '<text x="12" y="' + (H / 2) + '" font-size="12" fill="#334155" transform="rotate(-90 12 ' + (H / 2) + ')" text-anchor="middle">Axial kN</text></svg>';
+}
+function resultHtml(R, P) {
+  let h = '<div class="banner ' + (R.ok ? 'ok' : 'bad') + '">' + (R.ok ? (R.checks.length ? '✔ All checks pass' : '✔ Calculated') : (R.checks.length ? '✘ Not all checks pass — see the red rows and notes' : '✘ Cannot calculate yet — see the note below')) + '</div>';
+  if (R.summary.length) h += '<div class="sum">' + R.summary.map((s) => '<div>' + esc(s) + '</div>').join('') + '</div>';
+  for (const w of R.warns) h += '<div class="banner warn" style="font-weight:600">' + esc(w) + '</div>';
+  h += '<div class="muted" style="margin-bottom:6px">Code: ' + esc(E.CODES[R.code].name) + '</div>';
+  h += '<div class="card" style="padding:0;overflow:auto">' + stepsTable(R) + '</div>';
+  h += interactionSvg(R);
+  return h;
+}
+function readForm(type, code, v) {
+  const fs = flat(fields(type, code));
+  for (const f of fs) {
+    if (f.t === 'list') continue;
+    const el = document.querySelector('[name="' + f.k + '"]');
+    if (el) v[f.k] = el.value;
+  }
+  document.querySelectorAll('[data-list]').forEach((el) => {
+    const L = v[el.dataset.list] || (v[el.dataset.list] = []);
+    if (L[+el.dataset.i]) L[+el.dataset.i][el.dataset.c] = el.value;
+  });
+  return v;
+}
+function viewCalc(P, c, type) {
+  const code = c ? c.code : P.code;
+  const C = E.CODES[code];
+  const isNew = !c;
+  let v = c ? JSON.parse(JSON.stringify(c.inputs)) : defaults(type, code);
+  const locked = c && (c.status === 'Signed off' || c.status === 'Superseded');
+  const title = isNew ? 'New ' + TYPES[type].label.toLowerCase() + ' calculation' : c.ref + ' — ' + c.name;
+  let h = '<div class="row" style="justify-content:space-between"><div><div class="muted"><a href="#/p/' + P.id + '">' + esc(P.name) + '</a> › ' + esc(TYPES[type].label) + '</div><h1 style="margin:2px 0 4px">' + esc(title) + '</h1>' +
+    '<span class="pill navy">' + esc(C.short) + '</span> ' + (c ? statusPill(c.status) : '') + '</div><div class="row">' +
+    (locked ? '' : '<button class="btn" id="sv">' + (isNew ? 'Save to register' : 'Save changes') + '</button>') +
+    (c ? '<button class="btn sec" id="pr">Print calc sheet</button>' + (['beam', 'slab', 'column', 'footing', 'loads'].includes(type) ? '<a class="btn light" href="#/p/' + P.id + '/c/' + c.id + '/compare">Compare codes</a>' : '') + '<button class="btn light" id="dup">Duplicate</button>' : '') + '</div></div>';
+  if (locked) h += '<div class="banner ' + (c.status === 'Superseded' ? 'warn' : 'ok') + '" style="margin-top:12px">' + (c.status === 'Superseded' ? 'Superseded — kept for the record. Duplicate it to make a current calculation.' : 'Signed off by ' + esc(c.signedBy || '') + ' — inputs are locked. Set the status back to Draft to change it.') + '</div>';
+  h += '<div style="height:12px"></div><div class="calc"><div><div class="card" id="form">' + formHtml(type, code, v, locked) + '</div>' + infoFor(type, code) + (c ? signoffHtml(c) : '') + '</div><div class="res" id="res"></div></div>';
+  shell('home', h);
+  let R;
+  const calc = () => { if (!locked) readForm(type, code, v); R = E.run(type, code, normalise(type, code, v)); $('#res').innerHTML = resultHtml(R, P); };
+  let t = null;
+  const rebind = () => {
+    const form = $('#form');
+    form.oninput = (e) => {
+      if (e.target.name === 'preset' || e.target.name === 'system' || e.target.name === 'support' || e.target.name === 'braced') return;
+      clearTimeout(t); t = setTimeout(calc, 250);
+    };
+    form.onchange = (e) => {
+      const n = e.target.name;
+      readForm(type, code, v);
+      if (type === 'loads' && n === 'preset' && v.preset !== '') { v.qk = E.LIVE_PRESETS[+v.preset][{ ACI: 1, BS: 2, EC: 3 }[code]]; v.use = E.LIVE_PRESETS[+v.preset][0]; }
+      if (type === 'loads' && n === 'qk') { v.preset = ''; v.use = 'entered'; }
+      if (['support', 'braced', 'preset', 'qk'].includes(n)) { form.innerHTML = formHtml(type, code, v, locked); }
+      calc();
+    };
+    form.onclick = (e) => {
+      const a = e.target.dataset.add, d = e.target.dataset.del;
+      if (a) { readForm(type, code, v); const f = flat(fields(type, code)).find((x) => x.k === a); const row = {}; f.cols.forEach((cc) => { row[cc[0]] = ''; }); (v[a] = v[a] || []).push(row); form.innerHTML = formHtml(type, code, v, locked); calc(); }
+      if (d) { readForm(type, code, v); v[d].splice(+e.target.dataset.i, 1); form.innerHTML = formHtml(type, code, v, locked); calc(); }
+    };
+  };
+  rebind(); calc();
+  if ($('#sv')) $('#sv').onclick = () => {
+    readForm(type, code, v);
+    R = E.run(type, code, normalise(type, code, v));
+    const now = new Date().toISOString();
+    let target = c;
+    if (!target) {
+      P.seq = P.seq || {};
+      const pre = TYPES[type].prefix; P.seq[pre] = (P.seq[pre] || 0) + 1;
+      target = { id: uid(), type, code, ref: pre + '-' + String(P.seq[pre]).padStart(3, '0'), status: 'Draft', created: now, preparedBy: DB.settings.name, preparedRole: DB.settings.role };
+      P.calcs.push(target); P.codeLocked = true;
+    } else if (target.status === 'Checked') { target.status = 'Draft'; target.checkedBy = ''; toast('Changed after checking — status back to Draft'); }
+    Object.assign(target, { name: v.name || TYPES[type].label, inputs: JSON.parse(JSON.stringify(v)), ok: R.ok, summary: R.summary.slice(), updated: now });
+    P.updated = now; save(); toast('Saved as ' + target.ref);
+    if (isNew) go('#/p/' + P.id + '/c/' + target.id); else render();
+  };
+  if (c) {
+    $('#pr').onclick = () => { if (!locked) readForm(type, code, v); printCalc(P, c, E.run(type, code, normalise(type, code, v)), v); };
+    $('#dup').onclick = () => {
+      P.seq = P.seq || {}; const pre = TYPES[type].prefix; P.seq[pre] = (P.seq[pre] || 0) + 1;
+      if (!locked) readForm(type, code, v);
+      const code2 = P.code;
+      if (code2 !== c.code && v.fc !== undefined) {
+        const t2 = E.convertFc(c.code, code2, parseFloat(v.fc));
+        v.fc = String(E.CODES[code2].fcGrades.map((g) => g[0]).reduce((a, b) => Math.abs(b - t2) < Math.abs(a - t2) ? b : a));
+        const fyg = E.CODES[code2].fyGrades.map((g) => g[0]);
+        if (!fyg.includes(+v.fy)) v.fy = String(fyg[0]);
+        if (v.fyv !== undefined && !fyg.includes(+v.fyv)) v.fyv = String(fyg[0]);
+        if (code2 === 'EC' && (v.support === 'end' || v.support === 'int')) v.support = 'user';
+      }
+      const n = { id: uid(), type, code: code2, ref: pre + '-' + String(P.seq[pre]).padStart(3, '0'), status: 'Draft', created: new Date().toISOString(), updated: new Date().toISOString(), preparedBy: DB.settings.name, preparedRole: DB.settings.role, name: (v.name || '') + ' (copy)', inputs: JSON.parse(JSON.stringify(Object.assign({}, v, { name: (v.name || '') + ' (copy)' }))) };
+      const R2 = E.run(type, code2, normalise(type, code2, n.inputs)); n.ok = R2.ok; n.summary = R2.summary;
+      P.calcs.push(n); save(); toast('Duplicated as ' + n.ref); go('#/p/' + P.id + '/c/' + n.id);
+    };
+    bindSignoff(P, c);
+  }
+}
+function normalise(type, code, v) {
+  const o = Object.assign({}, v);
+  if (type === 'seismic' && (o.R === '' || o.R == null)) delete o.R;
+  if (type === 'loads') o.use = v.preset !== '' && v.preset != null ? E.LIVE_PRESETS[+v.preset][0] : 'entered';
+  return o;
+}
+function infoFor(type, code) {
+  const t = {
+    beam: 'Enter loads as characteristic (working) values — GIRDER applies the load factors for the project code. The beam is designed as a rectangle with tension steel only. For spans that are continuous, the code\'s moment coefficients are used where the code gives them; otherwise choose "From analysis" and enter design moments and shear from your frame analysis. Shear is checked at the support face.',
+    slab: 'One-way slab designed as a 1 metre wide strip. Self-weight is added from the thickness. Shear is checked without links. Two-way slabs come in a later phase.',
+    column: 'Short braced or unbraced column, bending about one axis. Bars are taken as half on each of the two faces at right angles to the bending direction. Capacity comes from the strain-compatibility interaction diagram for the project code. If the column is slender, GIRDER says so — second-order design is not in this version.',
+    footing: 'Concentric pad footing under one column. The size comes from the allowable bearing pressure with the footing and soil weight included; the reinforcement and shear checks use the design ground pressure without self-weight, which causes no bending. Leave the size blank to size a square footing automatically.',
+    loads: 'Build up the dead load of a floor or roof from its layers and pick the live load for its use. The live-load list shows values from the loading code that goes with the project code. Check the values against the contract specification.',
+    wind: 'ASCE 7-16 velocity pressure with the pressure coefficients you enter. Take the basic wind speed from the wind map the code adopts for the site, and GCp from the ASCE 7 figures for the building shape, zone and element area.',
+    seismic: 'ASCE 7-16 equivalent lateral force method for regular buildings. Take SDS and SD1 from the site hazard data the code adopts. Enter each level with its height above the base and its seismic weight.'
+  }[type];
+  return info('How this calculation works', esc(t) + '<br><br>Results are a calculation aid. Final designs must be signed off by a registered engineer.');
+}
+function signoffHtml(c) {
+  return '<div class="card"><h2>Sign-off</h2>' +
+    '<div class="muted" style="margin-bottom:8px">Prepared by ' + esc(c.preparedBy || '') + (c.preparedRole ? ' (' + esc(c.preparedRole) + ')' : '') + ' on ' + fmtDate(c.created) + '</div>' +
+    '<div class="fg"><label class="f"><span>Status</span><select id="st">' + STATUS.map((s) => '<option' + (s === c.status ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span>Checked by</span><input id="cb" value="' + esc(c.checkedBy || '') + '"></label>' +
+    '<label class="f"><span>Signed off by (registered engineer)</span><input id="sb" value="' + esc(c.signedBy || '') + '"></label>' +
+    '<label class="f"><span>Registration no.</span><input id="rn" value="' + esc(c.regNo || '') + '"></label>' +
+    '<label class="f"><span>Date signed off</span><input id="sd" type="date" value="' + esc(c.signedDate || '') + '"></label></div>' +
+    '<label class="f"><span>Notes</span><textarea id="nt" rows="2">' + esc(c.notes || '') + '</textarea></label>' +
+    '<div class="row"><button class="btn sec sm" id="sso">Save sign-off</button><button class="btn red sm" id="dl" style="margin-left:auto">Delete calculation</button></div></div>';
+}
+function bindSignoff(P, c) {
+  $('#sso').onclick = () => {
+    const st = $('#st').value;
+    if (st === 'Signed off' && !$('#sb').value.trim()) { toast('Enter the engineer who signed it off'); return; }
+    if (st === 'Signed off' && !c.ok) { toast('This calculation does not pass all checks'); return; }
+    if (st === 'Checked' && !$('#cb').value.trim()) { toast('Enter who checked it'); return; }
+    Object.assign(c, { status: st, checkedBy: $('#cb').value.trim(), signedBy: $('#sb').value.trim(), regNo: $('#rn').value.trim(), signedDate: $('#sd').value || (st === 'Signed off' ? today() : ''), notes: $('#nt').value.trim(), updated: new Date().toISOString() });
+    save(); toast('Sign-off saved'); render();
+  };
+  $('#dl').onclick = () => confirmBox('Delete ' + esc(c.ref) + ' — ' + esc(c.name) + '?', 'Delete', () => { P.calcs = P.calcs.filter((x) => x !== c); save(); go('#/p/' + P.id); });
+}
+
+// ---------------------------------------------------------------- compare (information only)
+function viewCompare(P, c) {
+  const codes = ['ACI', 'BS', 'EC'];
+  let h = '<div class="muted"><a href="#/p/' + P.id + '">' + esc(P.name) + '</a> › <a href="#/p/' + P.id + '/c/' + c.id + '">' + esc(c.ref) + '</a></div><h1>Compare codes — ' + esc(c.name) + '</h1>';
+  h += '<div class="banner warn">FOR INFORMATION ONLY — NOT THE DESIGN. This project is designed to ' + esc(E.CODES[c.code].name) + '. Nothing on this page is saved to the register.</div>';
+  h += info('How the comparison is set up', 'The same geometry and characteristic loads are run through each code. Concrete strength is converted to the nearest equivalent: cylinder strength is used as-is between ACI and Eurocode, and taken as 1.25 times for a BS cube strength. Steel strength is kept the same. Differences come from each code\'s load factors, material factors and design rules.');
+  h += '<div class="card" style="padding:0;overflow:auto"><table><tr><th>Code</th><th>Concrete</th><th>Result</th><th>Main results</th><th>Checks not passing</th></tr>';
+  const runs = {};
+  for (const k of codes) {
+    const v = Object.assign({}, c.inputs);
+    if (v.fc !== undefined) v.fc = String(E.convertFc(c.code, k, parseFloat(v.fc)));
+    if (c.type === 'loads' && v.preset !== '' && v.preset != null) v.qk = E.LIVE_PRESETS[+v.preset][{ ACI: 1, BS: 2, EC: 3 }[k]];
+    if (k === 'EC' && (v.support === 'end' || v.support === 'int')) { runs[k] = null; h += '<tr><td><b>' + esc(E.CODES[k].short) + '</b></td><td>—</td><td><span class="pill">Not run</span></td><td colspan="2">Eurocode 2 has no moment coefficient table, so continuous spans need moments from analysis.</td></tr>'; continue; }
+    const R = E.run(c.type, k, normalise(c.type, k, v)); runs[k] = R;
+    const fails = R.checks.filter((x) => !x.ok).map((x) => x.label);
+    h += '<tr' + (k === c.code ? ' style="background:#E0E7FF"' : '') + '><td><b>' + esc(E.CODES[k].short) + '</b>' + (k === c.code ? '<div><span class="pill navy" style="margin-top:4px">Project code</span></div>' : '') + '</td><td>' + (v.fc ? esc(v.fc) + ' MPa ' + esc(E.CODES[k].concrete) : '—') + '</td><td>' + resultPill(R.ok) + '</td><td>' + R.summary.map(esc).join('<br>') + '</td><td>' + (fails.length ? fails.map(esc).join('<br>') : (R.warns.length && !R.checks.length ? esc(R.warns[0]) : '—')) + '</td></tr>';
+  }
+  h += '</table></div>';
+  shell('home', h);
+}
+
+// ---------------------------------------------------------------- printing
+function inputsTable(type, code, v) {
+  let h = '<table><tr><th>Input</th><th>Value</th></tr>';
+  for (const f of fields(type, code)) {
+    if (!f.k || f.k === 'name' || (f.show && !f.show(v))) continue;
+    let val = v[f.k];
+    if (f.t === 'sel') { const o = f.opts.find((x) => String(x[0]) === String(val)); val = o ? o[1] : val; }
+    if (f.t === 'list') { val = (val || []).filter((r) => Object.values(r).some((x) => x !== '' && x != null)).map((r) => f.cols.map((cc) => r[cc[0]]).join(' — ')).join('; '); }
+    if (val === '' || val == null) continue;
+    h += '<tr><td>' + esc(f.label) + (f.unit ? ' (' + esc(f.unit) + ')' : '') + '</td><td>' + esc(val) + '</td></tr>';
+  }
+  return h + '</table>';
+}
+function printCalc(P, c, R, v) {
+  const C = E.CODES[c.code];
+  $('#print').innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:18px;font-weight:800;letter-spacing:2px">GIRDER <span style="font-size:11px;letter-spacing:1px;font-weight:600">CALCULATION SHEET</span></div><div style="font-size:16px;font-weight:800">' + esc(c.ref) + '</div></div>' +
+    '<div class="ph"><div><b>Project</b>' + esc(P.name) + '</div><div><b>Project / contract no.</b>' + esc(P.ref || '—') + '</div><div><b>Client</b>' + esc(P.client || '—') + '</div>' +
+    '<div><b>Element</b>' + esc(c.name) + '</div><div><b>Calculation</b>' + esc(TYPES[c.type].label) + '</div><div><b>Status</b>' + esc(c.status) + '</div>' +
+    '<div style="grid-column:1/-1"><b>Design code</b>' + esc(C.name) + '</div>' +
+    '<div><b>Prepared by</b>' + esc(c.preparedBy || '') + (c.preparedRole ? ', ' + esc(c.preparedRole) : '') + '<br>' + fmtDate(c.created) + '</div><div><b>Checked by</b>' + esc(c.checkedBy || '—') + '</div><div><b>Signed off by</b>' + esc(c.signedBy || '—') + (c.regNo ? ' (Reg. ' + esc(c.regNo) + ')' : '') + (c.signedDate ? '<br>' + fmtDate(c.signedDate) : '') + '</div></div>' +
+    '<h3>Inputs</h3>' + inputsTable(c.type, c.code, v) +
+    '<h3>Result</h3><div style="border:1.5px solid #000;padding:6px 8px;margin-bottom:8px"><b>' + (R.ok ? 'ALL CHECKS PASS' : 'NOT ALL CHECKS PASS') + '</b><br>' + R.summary.map(esc).join('<br>') + (R.warns.length ? '<br><i>' + R.warns.map(esc).join('<br>') + '</i>' : '') + '</div>' +
+    '<h3>Calculation</h3>' + stepsTable(R) + interactionSvg(R) +
+    (c.notes ? '<h3>Notes</h3><p>' + esc(c.notes) + '</p>' : '') +
+    '<div class="pfoot">Prepared with GIRDER ' + APP_VERSION + ' on ' + fmtDate(new Date().toISOString()) + '. A calculation aid: final designs must be signed off by a registered engineer.</div>';
+  setTimeout(() => window.print(), 50);
+}
+function printRegister(P, list) {
+  $('#print').innerHTML = '<div style="font-size:18px;font-weight:800;letter-spacing:2px;margin-bottom:6px">GIRDER — CALCULATION REGISTER</div>' +
+    '<div class="ph"><div><b>Project</b>' + esc(P.name) + '</div><div><b>Project / contract no.</b>' + esc(P.ref || '—') + '</div><div><b>Design code</b>' + esc(E.CODES[P.code].short) + '</div></div>' +
+    '<table><tr><th>Ref</th><th>Element</th><th>Type</th><th>Result</th><th>Status</th><th>Prepared</th><th>Checked</th><th>Signed off</th></tr>' +
+    list.map((c) => '<tr><td>' + esc(c.ref) + '</td><td>' + esc(c.name) + '<br><span style="font-size:10px">' + esc((c.summary || []).join('; ')) + '</span></td><td>' + esc(TYPES[c.type].label) + '</td><td>' + (c.ok ? 'PASS' : 'NOT PASS') + '</td><td>' + esc(c.status) + '</td><td>' + esc(c.preparedBy || '') + '</td><td>' + esc(c.checkedBy || '') + '</td><td>' + esc(c.signedBy || '') + (c.signedDate ? ' ' + fmtDate(c.signedDate) : '') + '</td></tr>').join('') + '</table>' +
+    '<div class="pfoot">Printed from GIRDER ' + APP_VERSION + ' by ' + esc(DB.settings.name) + ' on ' + fmtDate(new Date().toISOString()) + '.</div>';
+  setTimeout(() => window.print(), 50);
+}
+
+// ---------------------------------------------------------------- code library
+function viewCodes() {
+  const what = {
+    ACI: ['Area loads (ASCE 7 live loads)', 'Wind velocity pressure (ASCE 7-16)', 'Seismic base shear — equivalent lateral force (ASCE 7-16)', 'Beams, one-way slabs, columns, pad footings (ACI 318-19)'],
+    BS: ['Area loads (BS 6399 live loads)', 'Beams, one-way slabs, columns, pad footings (BS 8110-1)', 'Wind and seismic: later phase'],
+    EC: ['Area loads (EN 1991-1-1 live loads)', 'Beams, one-way slabs, columns, pad footings (EN 1992-1-1)', 'Wind and seismic: later phase']
+  };
+  let h = '<h1>Code library</h1>' + info('About the codes', 'GIRDER uses the formulas of the editions named below. Where a code leaves a value to the national annex, the recommended value is used. Check the edition and any national requirements named in the contract — the Jamaica National Building Code adopts the International Building Code and the editions of ACI 318 and ASCE 7 it references, which can be older than the editions here.');
+  h += '<div class="grid g2">';
+  for (const C of Object.values(E.CODES)) h += '<div class="card codebox"><h2>' + esc(C.short) + '</h2><div><b>' + esc(C.name) + '</b></div><div class="muted" style="margin:4px 0 8px">' + esc(C.route) + '</div><div class="muted">Load combination: ' + esc(C.combo) + '</div><h3>In this version</h3><ul style="margin:0;padding-left:18px">' + what[C.id].map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  shell('codes', h + '</div>');
+}
+
+// ---------------------------------------------------------------- settings
+function viewSettings() {
+  const S = DB.settings;
+  let h = '<h1>Settings</h1><div class="grid g2"><div class="card"><h2>You</h2>' +
+    '<label class="f"><span>Your name</span><input id="sn" value="' + esc(S.name) + '"></label>' +
+    '<label class="f"><span>Your role</span><input id="sr" value="' + esc(S.role) + '"></label>' +
+    '<label class="f"><span>Bar sizes for new calculations</span><select id="sbz"><option value="metric"' + (S.bars !== 'imperial' ? ' selected' : '') + '>Metric (10, 12, 16 mm …)</option><option value="imperial"' + (S.bars === 'imperial' ? ' selected' : '') + '>Imperial (#3, #4, #5 …)</option></select></label>' +
+    '<button class="btn" id="ss">Save</button></div>' +
+    '<div class="card"><h2>Backup</h2><p class="muted">Your projects are kept on this device. Export a backup file regularly, or set an automatic backup folder in the Windows app.</p><div class="row"><button class="btn sec" id="ex">Export backup</button><label class="btn light" style="cursor:pointer">Import backup<input type="file" id="im" accept=".json" style="display:none"></label></div><div id="auto"></div></div>' +
+    '<div class="card"><h2>Updates</h2><p>Version <b>' + APP_VERSION + '</b></p><div id="upd"></div></div></div>' +
+    '<div class="card manual" id="manual"><h2>User manual</h2>' + MANUAL + '</div>';
+  shell('settings', h);
+  $('#ss').onclick = () => { S.name = $('#sn').value.trim() || S.name; S.role = $('#sr').value.trim(); S.bars = $('#sbz').value; save(); toast('Settings saved'); };
+  $('#ex').onclick = () => download('GIRDER-backup-' + today() + '.json', JSON.stringify(DB, null, 1));
+  $('#im').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const d = JSON.parse(rd.result); if (!d || !Array.isArray(d.projects)) throw new Error('not a GIRDER backup');
+        confirmBox('Replace everything on this device with the backup from <b>' + esc(f.name) + '</b> (' + d.projects.length + ' projects)?', 'Replace', () => { DB = d; localStorage.setItem(KEY, JSON.stringify(DB)); toast('Backup imported'); go('#/'); render(); });
+      } catch (err) { toast('That file is not a GIRDER backup'); }
+    };
+    rd.readAsText(f);
+  };
+  if (window.girderDesktop) {
+    const paint = async () => {
+      const i = await window.girderDesktop.getBackupInfo();
+      $('#auto').innerHTML = '<h3>Automatic backup folder</h3><p class="muted">' + (i.folder ? esc(i.folder) + '<br>Last backup: ' + (i.lastBackupAt ? fmtDate(i.lastBackupAt) + ' ' + new Date(i.lastBackupAt).toLocaleTimeString() : 'not yet') + ' · ' + i.count + ' kept (newest ' + i.keep + ')' : 'Not set. Choose a folder inside Google Drive to keep copies in the cloud.') + '</p><div class="row"><button class="btn light sm" id="cf">Choose folder</button>' + (i.folder ? '<button class="btn light sm" id="bn">Back up now</button>' : '') + '</div>';
+      $('#cf').onclick = async () => { const r = await window.girderDesktop.chooseBackupFolder(); if (r.ok) { await autoBackup(); paint(); } };
+      if ($('#bn')) $('#bn').onclick = async () => { const r = await autoBackup(); toast(r && r.ok ? 'Backed up: ' + r.file : 'Backup failed'); paint(); };
+    };
+    paint();
+    $('#upd').innerHTML = '<p class="muted">The Windows app checks for a new version when it opens and every 30 minutes.</p><button class="btn light" id="un">Check for updates now</button>';
+    $('#un').onclick = async () => { toast('Checking…'); const r = await window.girderDesktop.updateNow(); if (r && !r.updated && !r.error) toast('You have the latest version'); if (r && r.error) toast('Could not check: ' + r.error); };
+  } else {
+    $('#upd').innerHTML = '<p class="muted">The web and phone versions load the newest version each time they open with a signal.</p><button class="btn light" id="un">Reload now</button>';
+    $('#un').onclick = () => location.reload();
+  }
+}
+
+const MANUAL = `
+<details class="info"><summary>Getting started</summary><div>
+<p>GIRDER prepares structural and site engineering calculations for construction projects. Each project has one design code, and every calculation in the project is done to that code.</p>
+<ol><li>On <b>Projects</b>, choose <b>New project</b>.</li><li>Enter the project name, location and client. If the contract documents name a design code, choose it. If not, GIRDER picks the code from the location.</li><li>Open the project and choose the kind of calculation you need.</li><li>Fill in the inputs. Results update as you type.</li><li>Choose <b>Save to register</b> to give the calculation a reference number (for example B-001) and keep it.</li></ol>
+</div></details>
+<details class="info"><summary>The design code and why it is locked</summary><div>
+<p>The governing code is shown at the top of every project. It is chosen in this order:</p>
+<ol><li>The code named in the contract documents.</li><li>The code for the project's location. For Jamaica this is ACI 318 with ASCE 7, the route the National Building Code takes through the International Building Code.</li></ol>
+<p>When the first calculation is saved, the code is locked. Load factors and material factors are calibrated to work together inside each code, so mixing codes in one design is not safe.</p>
+<p>To change the code, open <b>Edit project</b> and pick a different code. The existing calculations are marked <b>Superseded</b> and stay in the register for the record.</p>
+</div></details>
+<details class="info"><summary>Entering loads</summary><div>
+<p>Enter loads as characteristic (working) values. GIRDER applies the load factors of the project code and shows the combination it used. Self-weight of beams, slabs and footings is added for you.</p>
+<p>Use an <b>Area loads</b> calculation to build up a floor or roof load from its layers and choose the live load for its use. Its results give the dead and live loads in kPa to enter on beams and slabs.</p>
+<p>On a beam, <b>Floor / roof width carried</b> with the floor dead and live loads turns an area load into a line load on the beam.</p>
+</div></details>
+<details class="info"><summary>Beams and slabs</summary><div>
+<p>Choose the support condition. For continuous spans GIRDER uses the moment coefficients that the code provides. Eurocode 2 has no coefficient table, so for continuous spans choose <b>From analysis</b> and enter the design moments and shear from your frame analysis.</p>
+<p>GIRDER picks the number of bars for the bar size you choose and checks they fit in one layer. If they do not fit, choose a larger bar or a wider section.</p>
+<p>Slabs are one-way, designed as a strip 1 metre wide, with main, top and distribution steel.</p>
+</div></details>
+<details class="info"><summary>Columns</summary><div>
+<p>Enter the section, clear height, axial loads and the design moment from your analysis. GIRDER checks slenderness first. If the column is slender it tells you, because second-order design is outside this version.</p>
+<p>The capacity check uses an interaction diagram for the section. The green or red dot on the diagram is the design load.</p>
+</div></details>
+<details class="info"><summary>Pad footings</summary><div>
+<p>Enter the column size, the dead and live loads from the column and the allowable bearing pressure from the soil report. Leave the footing size blank and GIRDER sizes a square footing. Enter a size to check a footing you already have.</p>
+<p>GIRDER checks bearing pressure, bending each way, beam shear and punching shear.</p>
+</div></details>
+<details class="info"><summary>Wind and seismic</summary><div>
+<p>These are available for projects on ACI 318 / ASCE 7. For wind, enter the basic wind speed from the code's wind map for the site and the external pressure coefficients (GCp) for each zone. For seismic, enter SDS and SD1 for the site, choose the lateral system and list each level with its height and weight.</p>
+</div></details>
+<details class="info"><summary>Results, checks and printing</summary><div>
+<p>Every result shows the formula used, the value and the clause of the code. Green rows pass and red rows do not; a note under a red row says what to change.</p>
+<p>Choose <b>Print calc sheet</b> to print the calculation with the project details, inputs, steps and sign-off block. Use your printer's <b>Save as PDF</b> option to keep a PDF copy.</p>
+</div></details>
+<details class="info"><summary>Compare codes</summary><div>
+<p>From a saved beam, slab, column, footing or area load calculation, choose <b>Compare codes</b> to run the same element through the other codes. The comparison is for information only. It is not saved and it is not the design.</p>
+</div></details>
+<details class="info"><summary>Sign-off and the register</summary><div>
+<p>Each calculation moves through <b>Draft</b>, <b>Checked</b> and <b>Signed off</b>. Enter who checked it, and the registered engineer and registration number for sign-off. A signed-off calculation is locked; set it back to Draft to change it. A calculation that does not pass all checks cannot be signed off.</p>
+<p>The <b>Calculation register</b> lists every calculation in the project. Filter it, print it, or export it to a spreadsheet (CSV).</p>
+<p>GIRDER is a calculation aid. Final designs must be signed off by a registered engineer.</p>
+</div></details>
+<details class="info"><summary>Backups and updates</summary><div>
+<p>Projects are kept on the device you use. Choose <b>Export backup</b> in Settings to save a backup file, and <b>Import backup</b> to restore one. In the Windows app you can choose a folder, for example inside Google Drive, for automatic dated backups.</p>
+<p>The Windows app checks for a new version when it opens and every 30 minutes, then asks you to reload. Your projects stay as they are when the app updates.</p>
+</div></details>`;
+
+// ---------------------------------------------------------------- start
+load();
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+
+</script>
+</body>
+</html>

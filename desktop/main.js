@@ -1,0 +1,102 @@
+const { app, BrowserWindow, shell, Menu, ipcMain, dialog } = require('electron');
+const path = require('path');
+const backup = require('./backup');
+const updater = require('./updater');
+const { net } = require('electron');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+
+let win;
+let current = { hash: '' };
+let updateTimer = null;
+let updatePrompted = '';
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400, height: 900, minWidth: 1000, minHeight: 650,
+    backgroundColor: '#EEF2F7', title: 'GIRDER',
+    icon: path.join(__dirname, 'app', 'icons', 'icon-256.png'),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') }
+  });
+  Menu.setApplicationMenu(null);
+  hookClose();
+  win.maximize();
+  current = updater.pickPage(app.getPath('userData'), path.join(__dirname, 'app'));
+  win.loadFile(current.file);
+  // Windows/Electron quirk: after a native confirm()/alert() (e.g. Import backup) text boxes can stay
+  // unclickable until the window loses and regains focus. Nudge focus after every load and after dialogs.
+  const nudge = () => { if (!win || win.isDestroyed()) return; win.blur(); win.focus(); win.webContents.focus(); };
+  win.webContents.on('did-finish-load', () => { nudge(); setTimeout(nudge, 300); });
+  // Web links open in the normal browser; blank pop-ups (print / report windows) stay inside the app
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) { shell.openExternal(url); return { action: 'deny' }; }
+    return { action: 'allow' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (/^https?:/i.test(url)) { e.preventDefault(); shell.openExternal(url); }
+  });
+}
+const cfgFile = () => path.join(app.getPath('userData'), 'backup-config.json');
+ipcMain.handle('backup:info', () => {
+  const c = backup.readConfig(cfgFile());
+  return { folder: c.folder || '', lastBackupAt: c.lastBackupAt || '', count: c.folder ? backup.listBackups(c.folder).length : 0, keep: backup.KEEP };
+});
+ipcMain.handle('backup:choose', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose the backup folder (e.g. a folder inside Google Drive)', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+  const c = backup.readConfig(cfgFile()); c.folder = r.filePaths[0]; backup.writeConfig(cfgFile(), c);
+  return { ok: true, folder: c.folder };
+});
+ipcMain.handle('backup:write', (e, json) => {
+  try {
+    const c = backup.readConfig(cfgFile());
+    const res = backup.writeBackup(c.folder, String(json || ''));
+    if (res.ok) { c.lastBackupAt = new Date().toISOString(); backup.writeConfig(cfgFile(), c); }
+    return res;
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+// Final backup when the window is closed (if a folder is set and something changed)
+let closing = false;
+app.on('before-quit', () => { closing = true; });
+function hookClose() {
+  win.on('close', async (e) => {
+    if (win.__backedUp) return;
+    const c = backup.readConfig(cfgFile());
+    if (!c.folder) return;
+    e.preventDefault();
+    win.__backedUp = true;
+    try {
+      await Promise.race([
+        win.webContents.executeJavaScript('window.__girderBackupOnClose ? window.__girderBackupOnClose() : null'),
+        new Promise((r) => setTimeout(r, 4000))
+      ]);
+    } catch (err) { /* never block closing */ }
+    win.close();
+  });
+}
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+async function runUpdateCheck() {
+  if (!win || win.isDestroyed()) return;
+  const res = await updater.checkForUpdate((u) => net.fetch(u), app.getPath('userData'), path.join(__dirname, 'app'), current.hash);
+  if (!res.updated || res.hash === updatePrompted || !win || win.isDestroyed()) return;
+  updatePrompted = res.hash;
+  const r = await dialog.showMessageBox(win, {
+    type: 'info', buttons: ['Reload now', 'Later'], defaultId: 0, cancelId: 1, title: 'GIRDER update',
+    message: 'A new version of GIRDER has been downloaded.',
+    detail: 'Reload now to start using it. Your projects and calculations are saved and will still be here. Choose Later to keep working; it loads next time you open the app.'
+  });
+  if (r.response === 0 && !win.isDestroyed()) {
+    current = updater.pickPage(app.getPath('userData'), path.join(__dirname, 'app'));
+    win.loadFile(current.file);
+  }
+}
+ipcMain.handle('app:updateNow', async () => {
+  const res = await updater.checkForUpdate((u) => net.fetch(u), app.getPath('userData'), path.join(__dirname, 'app'), current.hash);
+  if (win && !win.isDestroyed()) { current = updater.pickPage(app.getPath('userData'), path.join(__dirname, 'app')); win.loadFile(current.file); }
+  return res;
+});
+app.whenReady().then(() => {
+  createWindow();
+  setTimeout(runUpdateCheck, 4000);
+  updateTimer = setInterval(runUpdateCheck, 30 * 60 * 1000);
+});
+app.on('window-all-closed', () => app.quit());

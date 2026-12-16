@@ -1,0 +1,32 @@
+{
+  "name": "girder-desktop",
+  "productName": "GIRDER",
+  "version": "1.0.0",
+  "description": "GIRDER construction engineering — Windows desktop app",
+  "main": "main.js",
+  "author": "GIRDER",
+  "scripts": {
+    "prepare-app": "node prepare.js",
+    "start": "npm run prepare-app && electron .",
+    "dist": "npm run prepare-app && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.girder.engineering",
+    "productName": "GIRDER",
+    "files": ["main.js", "preload.js", "backup.js", "updater.js", "app/**/*"],
+    "directories": { "output": "dist" },
+    "win": {
+      "icon": "app/icons/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "artifactName": "GIRDER-Setup.exe" },
+    "portable": { "artifactName": "GIRDER-portable.exe" }
+  }
+}

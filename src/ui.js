@@ -1,0 +1,719 @@
+/* GIRDER user interface */
+(function () {
+'use strict';
+const APP_VERSION = '1.0.0';
+const KEY = 'girder.v1';
+const E = window.GE;
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (s) => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? s : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); };
+
+// ---------------------------------------------------------------- storage
+let DB;
+function load() {
+  try { DB = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { DB = null; }
+  if (!DB) DB = { version: 1, settings: { name: '', role: '', bars: 'metric' }, projects: [] };
+  DB.settings = Object.assign({ name: '', role: '', bars: 'metric' }, DB.settings || {});
+}
+let backupTimer = null;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Could not save: storage is full.'); }
+  if (window.girderDesktop) { clearTimeout(backupTimer); backupTimer = setTimeout(() => autoBackup(), 20000); }
+}
+async function autoBackup() {
+  if (!window.girderDesktop) return null;
+  try { const info = await window.girderDesktop.getBackupInfo(); if (!info.folder) return null; return await window.girderDesktop.writeBackup(JSON.stringify(DB, null, 1)); } catch (e) { return null; }
+}
+window.__girderBackupOnClose = autoBackup;
+
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function modal(html, onReady) {
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.innerHTML = '<div class="modal">' + html + '</div>';
+  document.body.appendChild(bg); const close = () => bg.remove(); if (onReady) onReady(bg, close); return close;
+}
+function confirmBox(msg, yes, onYes) {
+  modal('<p style="margin-top:0">' + msg + '</p><div class="row" style="justify-content:flex-end"><button class="btn light" data-n>Cancel</button><button class="btn red" data-y>' + esc(yes) + '</button></div>', (bg, close) => {
+    bg.querySelector('[data-n]').onclick = close; bg.querySelector('[data-y]').onclick = () => { close(); onYes(); };
+  });
+}
+const info = (title, body) => '<details class="info"><summary>' + esc(title) + '</summary><div>' + body + '</div></details>';
+
+// ---------------------------------------------------------------- reference data
+const COUNTRIES = ['Jamaica', 'Other Caribbean', 'USA', 'UK', 'Europe', 'Other'];
+const PARISHES = ['Kingston', 'St Andrew', 'St Thomas', 'Portland', 'St Mary', 'St Ann', 'Trelawny', 'St James', 'Hanover', 'Westmoreland', 'St Elizabeth', 'Manchester', 'Clarendon', 'St Catherine'];
+const PTYPES = ['School', 'Health facility', 'Office / public building', 'Housing', 'Commercial', 'Road / drainage', 'Other'];
+const TYPES = {
+  loads: { label: 'Area loads', prefix: 'L', icon: '▤' },
+  wind: { label: 'Wind', prefix: 'W', icon: '≋' },
+  seismic: { label: 'Seismic', prefix: 'E', icon: '∿' },
+  beam: { label: 'Beam', prefix: 'B', icon: '━' },
+  slab: { label: 'Slab', prefix: 'S', icon: '▭' },
+  column: { label: 'Column', prefix: 'C', icon: '┃' },
+  footing: { label: 'Pad footing', prefix: 'F', icon: '▟' }
+};
+const STATUS = ['Draft', 'Checked', 'Signed off', 'Superseded'];
+const statusPill = (s) => '<span class="pill ' + ({ Draft: '', Checked: 'blue', 'Signed off': 'ok', Superseded: 'warn' }[s] || '') + '">' + esc(s) + '</span>';
+const resultPill = (ok) => ok ? '<span class="pill ok">PASS</span>' : '<span class="pill bad">DOES NOT PASS</span>';
+
+function barOpts() { return E.BARS[DB.settings.bars === 'imperial' ? 'imperial' : 'metric'].map((b) => [b.id, b.label]); }
+function barDef(metric) { if (DB.settings.bars !== 'imperial') return metric; return { '10': '#3', '12': '#4', '16': '#5', '20': '#6', '25': '#8' }[metric] || '#5'; }
+function supportOpts(code, member) {
+  const o = [['ss', 'Simply supported'], ['end', 'Continuous — end span'], ['int', 'Continuous — interior span'], ['cant', 'Cantilever'], ['user', 'From analysis (enter moments)']];
+  return code === 'EC' ? o.filter((x) => ['ss', 'cant', 'user'].includes(x[0])) : o;
+}
+const deflOpts = [['ss', 'Simply supported'], ['end', 'End span'], ['int', 'Interior span'], ['cant', 'Cantilever']];
+
+// ---------------------------------------------------------------- form definitions
+// field: {k,label,unit,t:'num'|'sel'|'text'|'list',opts,def,show(v),hint}
+function fields(type, code) {
+  const C = E.CODES[code];
+  const mat = [
+    { h: 'Materials' },
+    { k: 'fc', label: 'Concrete ' + C.concrete, t: 'sel', opts: C.fcGrades.map(([v, l]) => [String(v), l]), def: String(C.fcDefault) },
+    { k: 'fy', label: 'Main steel yield strength', t: 'sel', opts: C.fyGrades.map(([v, l]) => [String(v), l]), def: String(C.fyDefault) }
+  ];
+  const user = (v) => v.support === 'user';
+  if (type === 'beam') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Beam B1', wide: true },
+    { h: 'Span and section' },
+    { k: 'L', label: 'Span', unit: 'm', t: 'num', def: 5 },
+    { k: 'support', label: 'Support condition', t: 'sel', opts: supportOpts(code), def: 'ss' },
+    { k: 'b', label: 'Width b', unit: 'mm', t: 'num', def: 230 },
+    { k: 'h', label: 'Overall depth h', unit: 'mm', t: 'num', def: 450 },
+    { k: 'cover', label: 'Cover to links', unit: 'mm', t: 'num', def: 40 },
+    { h: 'Loads (characteristic, not factored)' },
+    { k: 'gk', label: 'Dead line load (walls, etc.)', unit: 'kN/m', t: 'num', def: 0, hint: 'Self-weight is added for you' },
+    { k: 'qk', label: 'Live line load', unit: 'kN/m', t: 'num', def: 0 },
+    { k: 'trib', label: 'Floor / roof width carried', unit: 'm', t: 'num', def: 0 },
+    { k: 'gkA', label: 'Floor / roof dead load', unit: 'kPa', t: 'num', def: 0 },
+    { k: 'qkA', label: 'Floor / roof live load', unit: 'kPa', t: 'num', def: 0 },
+    { h: 'Design values from analysis', show: user },
+    { k: 'Msag', label: 'Span moment M+ (design)', unit: 'kNm', t: 'num', def: 0, show: user },
+    { k: 'Mhog', label: 'Support moment M− (design)', unit: 'kNm', t: 'num', def: 0, show: user },
+    { k: 'V', label: 'Shear V (design)', unit: 'kN', t: 'num', def: 0, show: user },
+    { k: 'defl', label: 'Span type for deflection', t: 'sel', opts: deflOpts, def: 'ss', show: user },
+    ...mat,
+    { k: 'fyv', label: 'Link yield strength', t: 'sel', opts: C.fyGrades.map(([v, l]) => [String(v), l]), def: String(C.fyvDefault) },
+    { h: 'Bars' },
+    { k: 'bar', label: 'Bottom bar size', t: 'sel', opts: barOpts(), def: barDef('16') },
+    { k: 'topBar', label: 'Top bar size', t: 'sel', opts: barOpts(), def: barDef('12') },
+    { k: 'link', label: 'Link size', t: 'sel', opts: barOpts(), def: barDef('10') },
+    { k: 'legs', label: 'Link legs', t: 'sel', opts: [['2', '2 legs'], ['3', '3 legs'], ['4', '4 legs']], def: '2' },
+    { k: 'agg', label: 'Max. aggregate size', unit: 'mm', t: 'num', def: 20 }
+  ];
+  if (type === 'slab') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Slab S1', wide: true },
+    { h: 'Span and thickness (one-way, per metre width)' },
+    { k: 'L', label: 'Span', unit: 'm', t: 'num', def: 3.5 },
+    { k: 'support', label: 'Support condition', t: 'sel', opts: supportOpts(code), def: 'ss' },
+    { k: 'h', label: 'Thickness h', unit: 'mm', t: 'num', def: 150 },
+    { k: 'cover', label: 'Cover', unit: 'mm', t: 'num', def: 25 },
+    { h: 'Loads (characteristic, not factored)' },
+    { k: 'gkA', label: 'Finishes, services, partitions', unit: 'kPa', t: 'num', def: 1.5, hint: 'Self-weight is added for you' },
+    { k: 'qkA', label: 'Live load', unit: 'kPa', t: 'num', def: code === 'ACI' ? 1.92 : 3 },
+    { h: 'Design values from analysis (per metre)', show: user },
+    { k: 'Msag', label: 'Span moment M+ (design)', unit: 'kNm/m', t: 'num', def: 0, show: user },
+    { k: 'Mhog', label: 'Support moment M− (design)', unit: 'kNm/m', t: 'num', def: 0, show: user },
+    { k: 'V', label: 'Shear V (design)', unit: 'kN/m', t: 'num', def: 0, show: user },
+    { k: 'defl', label: 'Span type for deflection', t: 'sel', opts: deflOpts, def: 'ss', show: user },
+    ...mat,
+    { h: 'Bars' },
+    { k: 'bar', label: 'Main bar size', t: 'sel', opts: barOpts(), def: barDef('12') },
+    { k: 'distBar', label: 'Distribution bar size', t: 'sel', opts: barOpts(), def: barDef('10') }
+  ];
+  if (type === 'column') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Column C1', wide: true },
+    { h: 'Section and height' },
+    { k: 'b', label: 'Width b', unit: 'mm', t: 'num', def: 300 },
+    { k: 'h', label: 'Depth h (direction of bending)', unit: 'mm', t: 'num', def: 300 },
+    { k: 'cover', label: 'Cover to links', unit: 'mm', t: 'num', def: 40 },
+    { k: 'lu', label: 'Clear height', unit: 'm', t: 'num', def: 3 },
+    { k: 'k', label: 'Effective length factor', t: 'num', def: 1, hint: 'Braced frames: 1.0 or less' },
+    { k: 'braced', label: 'Frame', t: 'sel', opts: [['yes', 'Braced (walls or bracing take sideways load)'], ['no', 'Unbraced (sway frame)']], def: 'yes' },
+    { k: 'ends', label: 'End moments', t: 'sel', opts: [['single', 'Equal, single curvature / not known'], ['zero', 'Moment at one end only'], ['double', 'Equal, double curvature']], def: 'single', show: (v) => v.braced !== 'no' },
+    { h: 'Loads' },
+    { k: 'Gk', label: 'Dead axial load', unit: 'kN', t: 'num', def: 400 },
+    { k: 'Qk', label: 'Live axial load', unit: 'kN', t: 'num', def: 150 },
+    { k: 'M', label: 'Design moment from analysis', unit: 'kNm', t: 'num', def: 0 },
+    ...mat,
+    { h: 'Bars' },
+    { k: 'bar', label: 'Main bar size', t: 'sel', opts: barOpts(), def: barDef('16') },
+    { k: 'nBars', label: 'Number of main bars', t: 'num', def: 4, hint: 'Even number, half on each face' },
+    { k: 'link', label: 'Link size', t: 'sel', opts: barOpts(), def: barDef('10') }
+  ];
+  if (type === 'footing') return [
+    { k: 'name', label: 'Element mark / location', t: 'text', def: 'Footing F1', wide: true },
+    { h: 'Column and loads (characteristic, not factored)' },
+    { k: 'cb', label: 'Column size (X)', unit: 'mm', t: 'num', def: 300 },
+    { k: 'ch', label: 'Column size (Y)', unit: 'mm', t: 'num', def: 300 },
+    { k: 'Gk', label: 'Dead load from column', unit: 'kN', t: 'num', def: 400 },
+    { k: 'Qk', label: 'Live load from column', unit: 'kN', t: 'num', def: 150 },
+    { h: 'Ground' },
+    { k: 'qa', label: 'Allowable bearing pressure', unit: 'kPa', t: 'num', def: 150, hint: 'From the soil report' },
+    { k: 'soilDepth', label: 'Soil over footing', unit: 'm', t: 'num', def: 0.6 },
+    { k: 'soilDensity', label: 'Soil unit weight', unit: 'kN/m³', t: 'num', def: 18 },
+    { h: 'Footing' },
+    { k: 'h', label: 'Thickness h', unit: 'mm', t: 'num', def: 450 },
+    { k: 'cover', label: 'Cover (cast against ground)', unit: 'mm', t: 'num', def: 75 },
+    { k: 'B', label: 'Size X (blank = size for me)', unit: 'm', t: 'num', def: '' },
+    { k: 'Lf', label: 'Size Y (blank = size for me)', unit: 'm', t: 'num', def: '' },
+    ...mat,
+    { h: 'Bars' },
+    { k: 'bar', label: 'Bar size (both ways)', t: 'sel', opts: barOpts(), def: barDef('16') }
+  ];
+  if (type === 'loads') {
+    const presets = E.LIVE_PRESETS.map((p, i) => [String(i), p[0] + ' — ' + E.fmt(p[{ ACI: 1, BS: 2, EC: 3 }[code]], 2) + ' kPa']);
+    return [
+      { k: 'name', label: 'Floor / roof name', t: 'text', def: 'First floor — classrooms', wide: true },
+      { h: 'Dead load build-up' },
+      { k: 't', label: 'Concrete slab thickness (0 if none)', unit: 'mm', t: 'num', def: 150 },
+      { k: 'items', label: 'Other dead loads', t: 'list', cols: [['name', 'Item'], ['v', 'kPa']], def: [{ name: 'Screed and floor finish', v: 1.2 }, { name: 'Ceiling and services', v: 0.3 }] },
+      { h: 'Live load' },
+      { k: 'preset', label: 'Use', t: 'sel', opts: [['', 'Enter my own value']].concat(presets), def: '0' },
+      { k: 'qk', label: 'Live load Qk', unit: 'kPa', t: 'num', def: E.LIVE_PRESETS[0][{ ACI: 1, BS: 2, EC: 3 }[code]] }
+    ];
+  }
+  if (type === 'wind') return [
+    { k: 'name', label: 'Building / element', t: 'text', def: 'Block A roof', wide: true },
+    { h: 'Site and building' },
+    { k: 'V', label: 'Basic wind speed V', unit: 'm/s', t: 'num', def: '', hint: 'From the code wind map for the site and risk category' },
+    { k: 'exposure', label: 'Exposure', t: 'sel', opts: [['B', 'B — towns, wooded areas'], ['C', 'C — open terrain'], ['D', 'D — flat, facing open sea']], def: 'C' },
+    { k: 'hroof', label: 'Mean roof height', unit: 'm', t: 'num', def: 6 },
+    { k: 'Kzt', label: 'Topographic factor Kzt', t: 'num', def: 1, hint: 'Above 1 on hills and escarpments' },
+    { k: 'Kd', label: 'Directionality factor Kd', t: 'num', def: 0.85 },
+    { k: 'enclosure', label: 'Enclosure', t: 'sel', opts: [['enclosed', 'Enclosed (GCpi ±0.18)'], ['partial', 'Partially enclosed (GCpi ±0.55)'], ['open', 'Open (GCpi 0)']], def: 'enclosed' },
+    { h: 'Zones' },
+    { k: 'zones', label: 'External pressure coefficients GCp', t: 'list', cols: [['name', 'Zone'], ['gcp', 'GCp']], def: [{ name: 'Roof — interior', gcp: '' }, { name: 'Roof — edge', gcp: '' }, { name: 'Roof — corner', gcp: '' }, { name: 'Wall', gcp: '' }] }
+  ];
+  if (type === 'seismic') return [
+    { k: 'name', label: 'Building', t: 'text', def: 'Block A', wide: true },
+    { h: 'Site' },
+    { k: 'SDS', label: 'SDS', t: 'num', def: '', hint: 'Design spectral acceleration, short period' },
+    { k: 'SD1', label: 'SD1', t: 'num', def: '', hint: 'Design spectral acceleration, 1 second' },
+    { k: 'TL', label: 'Long-period transition TL', unit: 's', t: 'num', def: 8 },
+    { k: 'Ie', label: 'Importance factor Ie', t: 'sel', opts: [['1', '1.00 — Risk category I / II'], ['1.25', '1.25 — Risk category III (e.g. many schools)'], ['1.5', '1.50 — Risk category IV (essential facilities)']], def: '1.25' },
+    { h: 'Structure' },
+    { k: 'system', label: 'Lateral system', t: 'sel', opts: E.SYSTEMS.map((s, i) => [String(i), s[0] + ' (R = ' + s[1] + ')']), def: '2' },
+    { k: 'R', label: 'R (blank = from system)', t: 'num', def: '' },
+    { k: 'storeys', label: 'Storeys (top to bottom is fine)', t: 'list', cols: [['name', 'Level'], ['z', 'Height m'], ['w', 'Weight kN']], def: [{ name: 'Roof', z: 6.6, w: '' }, { name: 'First floor', z: 3.3, w: '' }] }
+  ];
+  return [];
+}
+const flat = (fs) => fs.filter((f) => f.k);
+function defaults(type, code) { const o = {}; for (const f of flat(fields(type, code))) o[f.k] = Array.isArray(f.def) ? JSON.parse(JSON.stringify(f.def)) : f.def; return o; }
+
+// ---------------------------------------------------------------- router
+function go(h) { location.hash = h; }
+window.addEventListener('hashchange', render);
+function route() { return (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean); }
+function proj(id) { return DB.projects.find((p) => p.id === id); }
+
+function shell(active, body) {
+  $('#app').innerHTML =
+    '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
+    '<nav><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<main class="wrap">' + body + '</main>';
+}
+const LOGO = '<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#EA580C"/><path d="M14 14h36v8H37v20h13v8H14v-8h13V22H14z" fill="#fff"/></svg>';
+
+function render() {
+  load();
+  const r = route();
+  window.scrollTo(0, 0);
+  if (!DB.settings.name) return firstRun();
+  if (r[0] === 'codes') return viewCodes();
+  if (r[0] === 'settings') return viewSettings();
+  if (r[0] === 'p' && proj(r[1])) {
+    const P = proj(r[1]);
+    if (r[2] === 'new' && TYPES[r[3]]) return viewCalc(P, null, r[3]);
+    if (r[2] === 'c') { const c = P.calcs.find((x) => x.id === r[3]); if (c) return r[4] === 'compare' ? viewCompare(P, c) : viewCalc(P, c, c.type); }
+    if (r[2] === 'register') return viewRegister(P);
+    if (r[2] === 'edit') return viewProjectForm(P);
+    return viewProject(P);
+  }
+  if (r[0] === 'newproject') return viewProjectForm(null);
+  return viewHome();
+}
+
+// ---------------------------------------------------------------- first run
+function firstRun() {
+  shell('', '<div class="card" style="max-width:520px;margin:40px auto"><h1>Welcome to GIRDER</h1><p class="muted">Tell GIRDER who you are. Your name goes on every calculation sheet you prepare.</p>' +
+    '<label class="f"><span>Your name</span><input id="fn" placeholder="e.g. Fabian Lewis"></label>' +
+    '<label class="f"><span>Your role</span><input id="fr" placeholder="e.g. Project Manager"></label>' +
+    '<label class="f"><span>Bar sizes</span><select id="fb"><option value="metric">Metric (10, 12, 16 mm …)</option><option value="imperial">Imperial (#3, #4, #5 …)</option></select></label>' +
+    '<button class="btn" id="go">Start</button></div>');
+  $('#go').onclick = () => {
+    const n = $('#fn').value.trim(); if (!n) { toast('Enter your name'); return; }
+    DB.settings.name = n; DB.settings.role = $('#fr').value.trim(); DB.settings.bars = $('#fb').value; save(); render();
+  };
+}
+
+// ---------------------------------------------------------------- home
+function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ', ' + DB.settings.name.split(' ')[0]; }
+function viewHome() {
+  const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+  let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
+  if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
+  h += '<div class="grid g2">';
+  for (const p of ps) {
+    const n = p.calcs.filter((c) => c.status !== 'Superseded').length, bad = p.calcs.filter((c) => c.status !== 'Superseded' && !c.ok).length, so = p.calcs.filter((c) => c.status === 'Signed off').length;
+    h += '<div class="card proj" data-p="' + p.id + '"><h2>' + esc(p.name) + '</h2><div class="muted">' + esc([p.location, p.country].filter(Boolean).join(', ')) + (p.client ? ' · ' + esc(p.client) : '') + '</div>' +
+      '<div class="row" style="margin-top:10px"><span class="pill navy">' + esc(p.code ? E.CODES[p.code].short : 'No code chosen') + '</span><span class="pill">' + n + ' calculation' + (n === 1 ? '' : 's') + '</span>' +
+      (bad ? '<span class="pill bad">' + bad + ' not passing</span>' : '') + (so ? '<span class="pill ok">' + so + ' signed off</span>' : '') + '</div></div>';
+  }
+  shell('home', h + '</div>');
+  document.querySelectorAll('[data-p]').forEach((el) => { el.onclick = () => go('#/p/' + el.dataset.p); });
+}
+
+// ---------------------------------------------------------------- project form
+function viewProjectForm(P) {
+  const p = P || { name: '', client: '', location: '', country: 'Jamaica', ptype: 'School', contractCode: '', ref: '' };
+  const opt = (arr, v) => arr.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
+  shell('home', '<h1>' + (P ? 'Edit project' : 'New project') + '</h1><div class="card" style="max-width:640px">' +
+    '<label class="f"><span>Project name</span><input id="pn" value="' + esc(p.name) + '" placeholder="e.g. Carisbrook Primary and Infant — repairs"></label>' +
+    '<div class="fg"><label class="f"><span>Project / contract no.</span><input id="pref" value="' + esc(p.ref || '') + '"></label>' +
+    '<label class="f"><span>Client</span><input id="pc" value="' + esc(p.client) + '"></label>' +
+    '<label class="f"><span>Project type</span><select id="pt">' + opt(PTYPES, p.ptype) + '</select></label></div>' +
+    '<div class="fg"><label class="f"><span>Country</span><select id="pco">' + opt(COUNTRIES, p.country) + '</select></label>' +
+    '<label class="f"><span>Parish / town</span><input id="pl" list="parishes" value="' + esc(p.location) + '"><datalist id="parishes">' + PARISHES.map((x) => '<option>' + x + '</option>').join('') + '</datalist></label></div>' +
+    '<label class="f"><span>Design code named in the contract</span><select id="pcc"><option value="">Not stated — choose from the location</option>' +
+    Object.values(E.CODES).map((c) => '<option value="' + c.id + '"' + (p.contractCode === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>' +
+    '<div id="codepick"></div>' +
+    info('How the code is chosen', 'If the contract documents name a design code, GIRDER uses it. If they do not, GIRDER uses the code that applies where the project is built. For Jamaica that is ACI 318 with ASCE 7, because the National Building Code is based on the International Building Code. Once the first calculation is saved the code is locked, so every calculation in the project is done to the same code.') +
+    '<div class="row"><button class="btn" id="sv">' + (P ? 'Save changes' : 'Create project') + '</button><a class="btn light" href="' + (P ? '#/p/' + P.id : '#/') + '">Cancel</a>' +
+    (P ? '<button class="btn red" id="del" style="margin-left:auto">Delete project</button>' : '') + '</div></div>');
+  const upd = () => {
+    const sel = E.selectCode({ contractCode: $('#pcc').value, country: $('#pco').value });
+    const locked = P && P.codeLocked;
+    $('#codepick').innerHTML = '<div class="banner ' + (sel.code ? 'navy' : 'warn') + '">' + (sel.code ? 'Governing code: ' + esc(E.CODES[sel.code].name) : 'Choose the code named in the contract') + '<div style="font-weight:500;font-size:13px;margin-top:3px">' + esc(sel.reason) + '</div></div>' +
+      (locked && P.code !== sel.code && sel.code ? '<div class="banner warn">This project is locked to ' + esc(E.CODES[P.code].short) + '. Saving will change the code and mark the existing calculations as Superseded.</div>' : '');
+  };
+  ['#pcc', '#pco'].forEach((s) => { $(s).onchange = upd; }); upd();
+  $('#sv').onclick = () => {
+    const name = $('#pn').value.trim(); if (!name) { toast('Enter a project name'); return; }
+    const sel = E.selectCode({ contractCode: $('#pcc').value, country: $('#pco').value });
+    if (!sel.code) { toast('Choose the design code named in the contract'); return; }
+    const doSave = () => {
+      const t = P || { id: uid(), calcs: [], created: new Date().toISOString(), seq: {} };
+      Object.assign(t, { name, ref: $('#pref').value.trim(), client: $('#pc').value.trim(), ptype: $('#pt').value, country: $('#pco').value, location: $('#pl').value.trim(), contractCode: $('#pcc').value, code: sel.code, codeReason: sel.reason, updated: new Date().toISOString() });
+      if (!P) DB.projects.push(t);
+      save(); go('#/p/' + t.id);
+    };
+    if (P && P.codeLocked && P.code !== sel.code) {
+      confirmBox('Change the design code from ' + esc(E.CODES[P.code].short) + ' to ' + esc(E.CODES[sel.code].short) + '? All ' + P.calcs.length + ' existing calculations will be marked Superseded and kept for the record.', 'Change code', () => {
+        P.calcs.forEach((c) => { c.status = 'Superseded'; }); P.codeLocked = false; doSave();
+      });
+    } else doSave();
+  };
+  if (P) $('#del').onclick = () => confirmBox('Delete <b>' + esc(P.name) + '</b> and all ' + P.calcs.length + ' calculations? This cannot be undone.', 'Delete', () => { DB.projects = DB.projects.filter((x) => x !== P); save(); go('#/'); });
+}
+
+// ---------------------------------------------------------------- project overview
+function projTabs(P, on) {
+  return '<div class="tabs"><a href="#/p/' + P.id + '" class="' + (on === 'ov' ? 'on' : '') + '">Overview</a><a href="#/p/' + P.id + '/register" class="' + (on === 'reg' ? 'on' : '') + '">Calculation register</a></div>';
+}
+function viewProject(P) {
+  const C = E.CODES[P.code];
+  const live = P.calcs.filter((c) => c.status !== 'Superseded');
+  let h = '<div class="row" style="justify-content:space-between"><div><h1 style="margin-bottom:2px">' + esc(P.name) + '</h1><div class="muted">' + esc([P.ref, P.ptype, P.location, P.country, P.client].filter(Boolean).join(' · ')) + '</div></div><a class="btn light sm" href="#/p/' + P.id + '/edit">Edit project</a></div><div style="height:12px"></div>' + projTabs(P, 'ov');
+  h += '<div class="card codebox"><div class="row" style="justify-content:space-between"><div><div class="muted">Governing design code</div><h2 style="margin:2px 0">' + esc(C.name) + '</h2><div class="muted">' + esc(P.codeReason || '') + '</div></div>' +
+    '<div class="lock">' + (P.codeLocked ? '🔒 Locked' : 'Locks when the first calculation is saved') + '</div></div>' +
+    info('Why one code per project', 'Each code sets its load factors and its strength factors to work together. Taking loads from one code and member strengths from another can give a design that looks right but is not safe. GIRDER keeps every calculation in a project on the same code. To see how another code would treat the same element, open the calculation and use Compare — those results are for information only.') + '</div>';
+  h += '<h3>New calculation</h3><div class="grid g2">';
+  const groups = [['Loads', ['loads', 'wind', 'seismic']], ['Reinforced concrete', ['beam', 'slab', 'column', 'footing']]];
+  for (const [g, ts] of groups) {
+    h += '<div class="card"><h2>' + g + '</h2><div class="row">';
+    for (const t of ts) {
+      const avail = !((t === 'wind' && !C.wind) || (t === 'seismic' && !C.seismic));
+      h += avail ? '<a class="btn sec" href="#/p/' + P.id + '/new/' + t + '">' + TYPES[t].icon + ' ' + TYPES[t].label + '</a>' : '<span class="btn light" title="Not in this version for ' + esc(C.short) + '">' + TYPES[t].label + ' — later phase</span>';
+    }
+    h += '</div></div>';
+  }
+  h += '</div>';
+  h += '<h3>Recent calculations</h3>' + registerTable(P, live.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || '')).slice(0, 8));
+  shell('home', h); bindRegister(P);
+}
+
+// ---------------------------------------------------------------- register
+function registerTable(P, list) {
+  if (!list.length) return '<div class="card empty">No calculations yet.</div>';
+  let h = '<div class="card" style="padding:0;overflow:auto"><table><tr><th>Ref</th><th>Element</th><th>Type</th><th>Result</th><th>Status</th><th>Updated</th></tr>';
+  for (const c of list) h += '<tr class="clk" data-c="' + c.id + '"><td><b>' + esc(c.ref) + '</b></td><td>' + esc(c.name) + '<div class="muted">' + esc((c.summary || []).slice(0, 2).join(' · ')) + '</div></td><td>' + esc(TYPES[c.type].label) + '</td><td>' + resultPill(c.ok) + '</td><td>' + statusPill(c.status) + '</td><td>' + fmtDate(c.updated) + '</td></tr>';
+  return h + '</table></div>';
+}
+function bindRegister(P) { document.querySelectorAll('[data-c]').forEach((el) => { el.onclick = () => go('#/p/' + P.id + '/c/' + el.dataset.c); }); }
+function viewRegister(P) {
+  const filt = sessionStorage.getItem('girder.regfilter') || 'all';
+  let list = P.calcs.slice().sort((a, b) => a.ref.localeCompare(b.ref, undefined, { numeric: true }));
+  if (filt !== 'all') list = list.filter((c) => filt === 'open' ? c.status !== 'Signed off' && c.status !== 'Superseded' : c.status === filt);
+  let h = '<h1 style="margin-bottom:2px">' + esc(P.name) + '</h1><div class="muted" style="margin-bottom:12px">' + esc(E.CODES[P.code].name) + '</div>' + projTabs(P, 'reg');
+  h += '<div class="row" style="margin-bottom:12px"><select id="rf" style="width:auto">' + [['all', 'All calculations'], ['open', 'Not yet signed off'], ['Signed off', 'Signed off'], ['Superseded', 'Superseded']].map(([v, l]) => '<option value="' + v + '"' + (v === filt ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<button class="btn light" id="prr">Print register</button><button class="btn light" id="csv">Export CSV</button></div>';
+  shell('home', h + registerTable(P, list));
+  bindRegister(P);
+  $('#rf').onchange = () => { sessionStorage.setItem('girder.regfilter', $('#rf').value); render(); };
+  $('#prr').onclick = () => printRegister(P, list);
+  $('#csv').onclick = () => {
+    const rows = [['Ref', 'Element', 'Type', 'Code', 'Result', 'Status', 'Prepared by', 'Checked by', 'Signed off by', 'Updated', 'Summary']].concat(list.map((c) => [c.ref, c.name, TYPES[c.type].label, E.CODES[c.code].short, c.ok ? 'PASS' : 'DOES NOT PASS', c.status, c.preparedBy || '', c.checkedBy || '', c.signedBy || '', fmtDate(c.updated), (c.summary || []).join('; ')]));
+    download(P.name.replace(/[^\w\- ]+/g, '') + ' - calculation register.csv', rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv');
+  };
+}
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+
+// ---------------------------------------------------------------- calculation view
+function fieldHtml(f, v, locked) {
+  const val = v[f.k];
+  const lab = '<span>' + esc(f.label) + (f.unit ? ' <em>(' + esc(f.unit) + ')</em>' : '') + '</span>';
+  const dis = locked ? ' disabled' : '';
+  if (f.t === 'sel') return '<label class="f" data-k="' + f.k + '">' + lab + '<select name="' + f.k + '"' + dis + '>' + f.opts.map(([o, l]) => '<option value="' + esc(o) + '"' + (String(val) === String(o) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
+  if (f.t === 'list') {
+    const rows = (val || []);
+    const three = f.cols.length === 3;
+    let h = '<div class="f" data-k="' + f.k + '" style="grid-column:1/-1;margin-bottom:10px">' + lab.replace('<span>', '<span style="display:block;font-size:12.5px;font-weight:700;color:#334155;margin-bottom:4px">');
+    h += '<div class="list-row' + (three ? ' three' : '') + ' muted" style="font-weight:700">' + f.cols.map((c) => '<div>' + esc(c[1]) + '</div>').join('') + '<div></div></div>';
+    rows.forEach((r, i) => {
+      h += '<div class="list-row' + (three ? ' three' : '') + '">' + f.cols.map((c, j) => '<input data-list="' + f.k + '" data-i="' + i + '" data-c="' + c[0] + '" value="' + esc(r[c[0]]) + '"' + (j > 0 ? ' inputmode="decimal"' : '') + dis + '>').join('') + (locked ? '<div></div>' : '<button class="x" data-del="' + f.k + '" data-i="' + i + '" title="Remove">✕</button>') + '</div>';
+    });
+    if (!locked) h += '<button class="btn light sm" data-add="' + f.k + '">＋ Add row</button>';
+    return h + '</div>';
+  }
+  return '<label class="f" data-k="' + f.k + '"' + (f.wide ? ' style="grid-column:1/-1"' : '') + '>' + lab + '<input name="' + f.k + '" value="' + esc(val) + '"' + (f.t === 'num' ? ' inputmode="decimal"' : '') + dis + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + '>' + (f.hint && f.t === 'num' ? '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(f.hint) + '</div>' : '') + '</label>';
+}
+function formHtml(type, code, v, locked) {
+  const fs = fields(type, code);
+  let h = '', open = false;
+  for (const f of fs) {
+    if (f.show && !f.show(v)) continue;
+    if (f.h) { if (open) h += '</div>'; h += '<h3>' + esc(f.h) + '</h3><div class="fg">'; open = true; continue; }
+    if (!open) { h += '<div class="fg">'; open = true; }
+    h += fieldHtml(f, v, locked);
+  }
+  return h + (open ? '</div>' : '');
+}
+function stepsTable(R) {
+  let h = '<table><tr><th>Item</th><th>Formula / basis</th><th>Value</th><th>Clause</th></tr>';
+  for (const s of R.steps) {
+    if (s.head) { h += '<tr class="hd"><td colspan="4">' + esc(s.head) + '</td></tr>'; continue; }
+    if (s.check) { const c = s.check; h += '<tr class="ck ' + (c.ok ? 'ok' : 'bad') + '"><td><b>' + (c.ok ? '✔ ' : '✘ ') + esc(c.label) + '</b>' + (c.note ? '<div style="font-size:12px">' + esc(c.note) + '</div>' : '') + '</td><td>' + esc(c.demand) + '</td><td class="v">' + esc(c.capacity) + '<div>' + (c.ok ? 'OK' : 'NOT OK') + '</div></td><td class="cl">' + esc(c.clause) + '</td></tr>'; continue; }
+    h += '<tr><td>' + esc(s.label) + '</td><td>' + esc(s.expr) + '</td><td class="v">' + esc(s.value) + '</td><td class="cl">' + esc(s.clause) + '</td></tr>';
+  }
+  return h + '</table>';
+}
+function interactionSvg(R) {
+  if (!R.out || !R.out.curve || !R.out.curve.length) return '';
+  const pts = R.out.curve, P = R.out.point;
+  const mx = Math.max(...pts.map((p) => p[0]), P[0]) * 1.15 || 1, nmax = Math.max(...pts.map((p) => p[1]), P[1]) * 1.1 || 1, nmin = Math.min(0, ...pts.map((p) => p[1]));
+  const W = 400, H = 260, L = 46, B = 30;
+  const x = (m) => L + (W - L - 10) * m / mx, y = (n) => H - B - (H - B - 10) * (n - nmin) / (nmax - nmin);
+  const line = pts.filter((p) => p[0] >= 0).map((p) => x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ');
+  return '<h3>Interaction diagram</h3><svg class="ia" viewBox="0 0 ' + W + ' ' + H + '"><line x1="' + L + '" y1="' + y(0) + '" x2="' + (W - 10) + '" y2="' + y(0) + '" stroke="#94A3B8"/><line x1="' + L + '" y1="10" x2="' + L + '" y2="' + (H - B) + '" stroke="#94A3B8"/>' +
+    '<polyline points="' + line + '" fill="none" stroke="#0B2545" stroke-width="2.5"/>' +
+    '<circle cx="' + x(P[0]) + '" cy="' + y(P[1]) + '" r="6" fill="' + (R.out.util <= 1 ? '#15803D' : '#DC2626') + '"/>' +
+    '<text x="' + (W / 2) + '" y="' + (H - 6) + '" font-size="12" text-anchor="middle" fill="#334155">Moment kNm (max ' + Math.round(mx / 1.15) + ')</text>' +
+    '<text x="12" y="' + (H / 2) + '" font-size="12" fill="#334155" transform="rotate(-90 12 ' + (H / 2) + ')" text-anchor="middle">Axial kN</text></svg>';
+}
+function resultHtml(R, P) {
+  let h = '<div class="banner ' + (R.ok ? 'ok' : 'bad') + '">' + (R.ok ? (R.checks.length ? '✔ All checks pass' : '✔ Calculated') : (R.checks.length ? '✘ Not all checks pass — see the red rows and notes' : '✘ Cannot calculate yet — see the note below')) + '</div>';
+  if (R.summary.length) h += '<div class="sum">' + R.summary.map((s) => '<div>' + esc(s) + '</div>').join('') + '</div>';
+  for (const w of R.warns) h += '<div class="banner warn" style="font-weight:600">' + esc(w) + '</div>';
+  h += '<div class="muted" style="margin-bottom:6px">Code: ' + esc(E.CODES[R.code].name) + '</div>';
+  h += '<div class="card" style="padding:0;overflow:auto">' + stepsTable(R) + '</div>';
+  h += interactionSvg(R);
+  return h;
+}
+function readForm(type, code, v) {
+  const fs = flat(fields(type, code));
+  for (const f of fs) {
+    if (f.t === 'list') continue;
+    const el = document.querySelector('[name="' + f.k + '"]');
+    if (el) v[f.k] = el.value;
+  }
+  document.querySelectorAll('[data-list]').forEach((el) => {
+    const L = v[el.dataset.list] || (v[el.dataset.list] = []);
+    if (L[+el.dataset.i]) L[+el.dataset.i][el.dataset.c] = el.value;
+  });
+  return v;
+}
+function viewCalc(P, c, type) {
+  const code = c ? c.code : P.code;
+  const C = E.CODES[code];
+  const isNew = !c;
+  let v = c ? JSON.parse(JSON.stringify(c.inputs)) : defaults(type, code);
+  const locked = c && (c.status === 'Signed off' || c.status === 'Superseded');
+  const title = isNew ? 'New ' + TYPES[type].label.toLowerCase() + ' calculation' : c.ref + ' — ' + c.name;
+  let h = '<div class="row" style="justify-content:space-between"><div><div class="muted"><a href="#/p/' + P.id + '">' + esc(P.name) + '</a> › ' + esc(TYPES[type].label) + '</div><h1 style="margin:2px 0 4px">' + esc(title) + '</h1>' +
+    '<span class="pill navy">' + esc(C.short) + '</span> ' + (c ? statusPill(c.status) : '') + '</div><div class="row">' +
+    (locked ? '' : '<button class="btn" id="sv">' + (isNew ? 'Save to register' : 'Save changes') + '</button>') +
+    (c ? '<button class="btn sec" id="pr">Print calc sheet</button>' + (['beam', 'slab', 'column', 'footing', 'loads'].includes(type) ? '<a class="btn light" href="#/p/' + P.id + '/c/' + c.id + '/compare">Compare codes</a>' : '') + '<button class="btn light" id="dup">Duplicate</button>' : '') + '</div></div>';
+  if (locked) h += '<div class="banner ' + (c.status === 'Superseded' ? 'warn' : 'ok') + '" style="margin-top:12px">' + (c.status === 'Superseded' ? 'Superseded — kept for the record. Duplicate it to make a current calculation.' : 'Signed off by ' + esc(c.signedBy || '') + ' — inputs are locked. Set the status back to Draft to change it.') + '</div>';
+  h += '<div style="height:12px"></div><div class="calc"><div><div class="card" id="form">' + formHtml(type, code, v, locked) + '</div>' + infoFor(type, code) + (c ? signoffHtml(c) : '') + '</div><div class="res" id="res"></div></div>';
+  shell('home', h);
+  let R;
+  const calc = () => { if (!locked) readForm(type, code, v); R = E.run(type, code, normalise(type, code, v)); $('#res').innerHTML = resultHtml(R, P); };
+  let t = null;
+  const rebind = () => {
+    const form = $('#form');
+    form.oninput = (e) => {
+      if (e.target.name === 'preset' || e.target.name === 'system' || e.target.name === 'support' || e.target.name === 'braced') return;
+      clearTimeout(t); t = setTimeout(calc, 250);
+    };
+    form.onchange = (e) => {
+      const n = e.target.name;
+      readForm(type, code, v);
+      if (type === 'loads' && n === 'preset' && v.preset !== '') { v.qk = E.LIVE_PRESETS[+v.preset][{ ACI: 1, BS: 2, EC: 3 }[code]]; v.use = E.LIVE_PRESETS[+v.preset][0]; }
+      if (type === 'loads' && n === 'qk') { v.preset = ''; v.use = 'entered'; }
+      if (['support', 'braced', 'preset', 'qk'].includes(n)) { form.innerHTML = formHtml(type, code, v, locked); }
+      calc();
+    };
+    form.onclick = (e) => {
+      const a = e.target.dataset.add, d = e.target.dataset.del;
+      if (a) { readForm(type, code, v); const f = flat(fields(type, code)).find((x) => x.k === a); const row = {}; f.cols.forEach((cc) => { row[cc[0]] = ''; }); (v[a] = v[a] || []).push(row); form.innerHTML = formHtml(type, code, v, locked); calc(); }
+      if (d) { readForm(type, code, v); v[d].splice(+e.target.dataset.i, 1); form.innerHTML = formHtml(type, code, v, locked); calc(); }
+    };
+  };
+  rebind(); calc();
+  if ($('#sv')) $('#sv').onclick = () => {
+    readForm(type, code, v);
+    R = E.run(type, code, normalise(type, code, v));
+    const now = new Date().toISOString();
+    let target = c;
+    if (!target) {
+      P.seq = P.seq || {};
+      const pre = TYPES[type].prefix; P.seq[pre] = (P.seq[pre] || 0) + 1;
+      target = { id: uid(), type, code, ref: pre + '-' + String(P.seq[pre]).padStart(3, '0'), status: 'Draft', created: now, preparedBy: DB.settings.name, preparedRole: DB.settings.role };
+      P.calcs.push(target); P.codeLocked = true;
+    } else if (target.status === 'Checked') { target.status = 'Draft'; target.checkedBy = ''; toast('Changed after checking — status back to Draft'); }
+    Object.assign(target, { name: v.name || TYPES[type].label, inputs: JSON.parse(JSON.stringify(v)), ok: R.ok, summary: R.summary.slice(), updated: now });
+    P.updated = now; save(); toast('Saved as ' + target.ref);
+    if (isNew) go('#/p/' + P.id + '/c/' + target.id); else render();
+  };
+  if (c) {
+    $('#pr').onclick = () => { if (!locked) readForm(type, code, v); printCalc(P, c, E.run(type, code, normalise(type, code, v)), v); };
+    $('#dup').onclick = () => {
+      P.seq = P.seq || {}; const pre = TYPES[type].prefix; P.seq[pre] = (P.seq[pre] || 0) + 1;
+      if (!locked) readForm(type, code, v);
+      const code2 = P.code;
+      if (code2 !== c.code && v.fc !== undefined) {
+        const t2 = E.convertFc(c.code, code2, parseFloat(v.fc));
+        v.fc = String(E.CODES[code2].fcGrades.map((g) => g[0]).reduce((a, b) => Math.abs(b - t2) < Math.abs(a - t2) ? b : a));
+        const fyg = E.CODES[code2].fyGrades.map((g) => g[0]);
+        if (!fyg.includes(+v.fy)) v.fy = String(fyg[0]);
+        if (v.fyv !== undefined && !fyg.includes(+v.fyv)) v.fyv = String(fyg[0]);
+        if (code2 === 'EC' && (v.support === 'end' || v.support === 'int')) v.support = 'user';
+      }
+      const n = { id: uid(), type, code: code2, ref: pre + '-' + String(P.seq[pre]).padStart(3, '0'), status: 'Draft', created: new Date().toISOString(), updated: new Date().toISOString(), preparedBy: DB.settings.name, preparedRole: DB.settings.role, name: (v.name || '') + ' (copy)', inputs: JSON.parse(JSON.stringify(Object.assign({}, v, { name: (v.name || '') + ' (copy)' }))) };
+      const R2 = E.run(type, code2, normalise(type, code2, n.inputs)); n.ok = R2.ok; n.summary = R2.summary;
+      P.calcs.push(n); save(); toast('Duplicated as ' + n.ref); go('#/p/' + P.id + '/c/' + n.id);
+    };
+    bindSignoff(P, c);
+  }
+}
+function normalise(type, code, v) {
+  const o = Object.assign({}, v);
+  if (type === 'seismic' && (o.R === '' || o.R == null)) delete o.R;
+  if (type === 'loads') o.use = v.preset !== '' && v.preset != null ? E.LIVE_PRESETS[+v.preset][0] : 'entered';
+  return o;
+}
+function infoFor(type, code) {
+  const t = {
+    beam: 'Enter loads as characteristic (working) values — GIRDER applies the load factors for the project code. The beam is designed as a rectangle with tension steel only. For spans that are continuous, the code\'s moment coefficients are used where the code gives them; otherwise choose "From analysis" and enter design moments and shear from your frame analysis. Shear is checked at the support face.',
+    slab: 'One-way slab designed as a 1 metre wide strip. Self-weight is added from the thickness. Shear is checked without links. Two-way slabs come in a later phase.',
+    column: 'Short braced or unbraced column, bending about one axis. Bars are taken as half on each of the two faces at right angles to the bending direction. Capacity comes from the strain-compatibility interaction diagram for the project code. If the column is slender, GIRDER says so — second-order design is not in this version.',
+    footing: 'Concentric pad footing under one column. The size comes from the allowable bearing pressure with the footing and soil weight included; the reinforcement and shear checks use the design ground pressure without self-weight, which causes no bending. Leave the size blank to size a square footing automatically.',
+    loads: 'Build up the dead load of a floor or roof from its layers and pick the live load for its use. The live-load list shows values from the loading code that goes with the project code. Check the values against the contract specification.',
+    wind: 'ASCE 7-16 velocity pressure with the pressure coefficients you enter. Take the basic wind speed from the wind map the code adopts for the site, and GCp from the ASCE 7 figures for the building shape, zone and element area.',
+    seismic: 'ASCE 7-16 equivalent lateral force method for regular buildings. Take SDS and SD1 from the site hazard data the code adopts. Enter each level with its height above the base and its seismic weight.'
+  }[type];
+  return info('How this calculation works', esc(t) + '<br><br>Results are a calculation aid. Final designs must be signed off by a registered engineer.');
+}
+function signoffHtml(c) {
+  return '<div class="card"><h2>Sign-off</h2>' +
+    '<div class="muted" style="margin-bottom:8px">Prepared by ' + esc(c.preparedBy || '') + (c.preparedRole ? ' (' + esc(c.preparedRole) + ')' : '') + ' on ' + fmtDate(c.created) + '</div>' +
+    '<div class="fg"><label class="f"><span>Status</span><select id="st">' + STATUS.map((s) => '<option' + (s === c.status ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span>Checked by</span><input id="cb" value="' + esc(c.checkedBy || '') + '"></label>' +
+    '<label class="f"><span>Signed off by (registered engineer)</span><input id="sb" value="' + esc(c.signedBy || '') + '"></label>' +
+    '<label class="f"><span>Registration no.</span><input id="rn" value="' + esc(c.regNo || '') + '"></label>' +
+    '<label class="f"><span>Date signed off</span><input id="sd" type="date" value="' + esc(c.signedDate || '') + '"></label></div>' +
+    '<label class="f"><span>Notes</span><textarea id="nt" rows="2">' + esc(c.notes || '') + '</textarea></label>' +
+    '<div class="row"><button class="btn sec sm" id="sso">Save sign-off</button><button class="btn red sm" id="dl" style="margin-left:auto">Delete calculation</button></div></div>';
+}
+function bindSignoff(P, c) {
+  $('#sso').onclick = () => {
+    const st = $('#st').value;
+    if (st === 'Signed off' && !$('#sb').value.trim()) { toast('Enter the engineer who signed it off'); return; }
+    if (st === 'Signed off' && !c.ok) { toast('This calculation does not pass all checks'); return; }
+    if (st === 'Checked' && !$('#cb').value.trim()) { toast('Enter who checked it'); return; }
+    Object.assign(c, { status: st, checkedBy: $('#cb').value.trim(), signedBy: $('#sb').value.trim(), regNo: $('#rn').value.trim(), signedDate: $('#sd').value || (st === 'Signed off' ? today() : ''), notes: $('#nt').value.trim(), updated: new Date().toISOString() });
+    save(); toast('Sign-off saved'); render();
+  };
+  $('#dl').onclick = () => confirmBox('Delete ' + esc(c.ref) + ' — ' + esc(c.name) + '?', 'Delete', () => { P.calcs = P.calcs.filter((x) => x !== c); save(); go('#/p/' + P.id); });
+}
+
+// ---------------------------------------------------------------- compare (information only)
+function viewCompare(P, c) {
+  const codes = ['ACI', 'BS', 'EC'];
+  let h = '<div class="muted"><a href="#/p/' + P.id + '">' + esc(P.name) + '</a> › <a href="#/p/' + P.id + '/c/' + c.id + '">' + esc(c.ref) + '</a></div><h1>Compare codes — ' + esc(c.name) + '</h1>';
+  h += '<div class="banner warn">FOR INFORMATION ONLY — NOT THE DESIGN. This project is designed to ' + esc(E.CODES[c.code].name) + '. Nothing on this page is saved to the register.</div>';
+  h += info('How the comparison is set up', 'The same geometry and characteristic loads are run through each code. Concrete strength is converted to the nearest equivalent: cylinder strength is used as-is between ACI and Eurocode, and taken as 1.25 times for a BS cube strength. Steel strength is kept the same. Differences come from each code\'s load factors, material factors and design rules.');
+  h += '<div class="card" style="padding:0;overflow:auto"><table><tr><th>Code</th><th>Concrete</th><th>Result</th><th>Main results</th><th>Checks not passing</th></tr>';
+  const runs = {};
+  for (const k of codes) {
+    const v = Object.assign({}, c.inputs);
+    if (v.fc !== undefined) v.fc = String(E.convertFc(c.code, k, parseFloat(v.fc)));
+    if (c.type === 'loads' && v.preset !== '' && v.preset != null) v.qk = E.LIVE_PRESETS[+v.preset][{ ACI: 1, BS: 2, EC: 3 }[k]];
+    if (k === 'EC' && (v.support === 'end' || v.support === 'int')) { runs[k] = null; h += '<tr><td><b>' + esc(E.CODES[k].short) + '</b></td><td>—</td><td><span class="pill">Not run</span></td><td colspan="2">Eurocode 2 has no moment coefficient table, so continuous spans need moments from analysis.</td></tr>'; continue; }
+    const R = E.run(c.type, k, normalise(c.type, k, v)); runs[k] = R;
+    const fails = R.checks.filter((x) => !x.ok).map((x) => x.label);
+    h += '<tr' + (k === c.code ? ' style="background:#E0E7FF"' : '') + '><td><b>' + esc(E.CODES[k].short) + '</b>' + (k === c.code ? '<div><span class="pill navy" style="margin-top:4px">Project code</span></div>' : '') + '</td><td>' + (v.fc ? esc(v.fc) + ' MPa ' + esc(E.CODES[k].concrete) : '—') + '</td><td>' + resultPill(R.ok) + '</td><td>' + R.summary.map(esc).join('<br>') + '</td><td>' + (fails.length ? fails.map(esc).join('<br>') : (R.warns.length && !R.checks.length ? esc(R.warns[0]) : '—')) + '</td></tr>';
+  }
+  h += '</table></div>';
+  shell('home', h);
+}
+
+// ---------------------------------------------------------------- printing
+function inputsTable(type, code, v) {
+  let h = '<table><tr><th>Input</th><th>Value</th></tr>';
+  for (const f of fields(type, code)) {
+    if (!f.k || f.k === 'name' || (f.show && !f.show(v))) continue;
+    let val = v[f.k];
+    if (f.t === 'sel') { const o = f.opts.find((x) => String(x[0]) === String(val)); val = o ? o[1] : val; }
+    if (f.t === 'list') { val = (val || []).filter((r) => Object.values(r).some((x) => x !== '' && x != null)).map((r) => f.cols.map((cc) => r[cc[0]]).join(' — ')).join('; '); }
+    if (val === '' || val == null) continue;
+    h += '<tr><td>' + esc(f.label) + (f.unit ? ' (' + esc(f.unit) + ')' : '') + '</td><td>' + esc(val) + '</td></tr>';
+  }
+  return h + '</table>';
+}
+function printCalc(P, c, R, v) {
+  const C = E.CODES[c.code];
+  $('#print').innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:18px;font-weight:800;letter-spacing:2px">GIRDER <span style="font-size:11px;letter-spacing:1px;font-weight:600">CALCULATION SHEET</span></div><div style="font-size:16px;font-weight:800">' + esc(c.ref) + '</div></div>' +
+    '<div class="ph"><div><b>Project</b>' + esc(P.name) + '</div><div><b>Project / contract no.</b>' + esc(P.ref || '—') + '</div><div><b>Client</b>' + esc(P.client || '—') + '</div>' +
+    '<div><b>Element</b>' + esc(c.name) + '</div><div><b>Calculation</b>' + esc(TYPES[c.type].label) + '</div><div><b>Status</b>' + esc(c.status) + '</div>' +
+    '<div style="grid-column:1/-1"><b>Design code</b>' + esc(C.name) + '</div>' +
+    '<div><b>Prepared by</b>' + esc(c.preparedBy || '') + (c.preparedRole ? ', ' + esc(c.preparedRole) : '') + '<br>' + fmtDate(c.created) + '</div><div><b>Checked by</b>' + esc(c.checkedBy || '—') + '</div><div><b>Signed off by</b>' + esc(c.signedBy || '—') + (c.regNo ? ' (Reg. ' + esc(c.regNo) + ')' : '') + (c.signedDate ? '<br>' + fmtDate(c.signedDate) : '') + '</div></div>' +
+    '<h3>Inputs</h3>' + inputsTable(c.type, c.code, v) +
+    '<h3>Result</h3><div style="border:1.5px solid #000;padding:6px 8px;margin-bottom:8px"><b>' + (R.ok ? 'ALL CHECKS PASS' : 'NOT ALL CHECKS PASS') + '</b><br>' + R.summary.map(esc).join('<br>') + (R.warns.length ? '<br><i>' + R.warns.map(esc).join('<br>') + '</i>' : '') + '</div>' +
+    '<h3>Calculation</h3>' + stepsTable(R) + interactionSvg(R) +
+    (c.notes ? '<h3>Notes</h3><p>' + esc(c.notes) + '</p>' : '') +
+    '<div class="pfoot">Prepared with GIRDER ' + APP_VERSION + ' on ' + fmtDate(new Date().toISOString()) + '. A calculation aid: final designs must be signed off by a registered engineer.</div>';
+  setTimeout(() => window.print(), 50);
+}
+function printRegister(P, list) {
+  $('#print').innerHTML = '<div style="font-size:18px;font-weight:800;letter-spacing:2px;margin-bottom:6px">GIRDER — CALCULATION REGISTER</div>' +
+    '<div class="ph"><div><b>Project</b>' + esc(P.name) + '</div><div><b>Project / contract no.</b>' + esc(P.ref || '—') + '</div><div><b>Design code</b>' + esc(E.CODES[P.code].short) + '</div></div>' +
+    '<table><tr><th>Ref</th><th>Element</th><th>Type</th><th>Result</th><th>Status</th><th>Prepared</th><th>Checked</th><th>Signed off</th></tr>' +
+    list.map((c) => '<tr><td>' + esc(c.ref) + '</td><td>' + esc(c.name) + '<br><span style="font-size:10px">' + esc((c.summary || []).join('; ')) + '</span></td><td>' + esc(TYPES[c.type].label) + '</td><td>' + (c.ok ? 'PASS' : 'NOT PASS') + '</td><td>' + esc(c.status) + '</td><td>' + esc(c.preparedBy || '') + '</td><td>' + esc(c.checkedBy || '') + '</td><td>' + esc(c.signedBy || '') + (c.signedDate ? ' ' + fmtDate(c.signedDate) : '') + '</td></tr>').join('') + '</table>' +
+    '<div class="pfoot">Printed from GIRDER ' + APP_VERSION + ' by ' + esc(DB.settings.name) + ' on ' + fmtDate(new Date().toISOString()) + '.</div>';
+  setTimeout(() => window.print(), 50);
+}
+
+// ---------------------------------------------------------------- code library
+function viewCodes() {
+  const what = {
+    ACI: ['Area loads (ASCE 7 live loads)', 'Wind velocity pressure (ASCE 7-16)', 'Seismic base shear — equivalent lateral force (ASCE 7-16)', 'Beams, one-way slabs, columns, pad footings (ACI 318-19)'],
+    BS: ['Area loads (BS 6399 live loads)', 'Beams, one-way slabs, columns, pad footings (BS 8110-1)', 'Wind and seismic: later phase'],
+    EC: ['Area loads (EN 1991-1-1 live loads)', 'Beams, one-way slabs, columns, pad footings (EN 1992-1-1)', 'Wind and seismic: later phase']
+  };
+  let h = '<h1>Code library</h1>' + info('About the codes', 'GIRDER uses the formulas of the editions named below. Where a code leaves a value to the national annex, the recommended value is used. Check the edition and any national requirements named in the contract — the Jamaica National Building Code adopts the International Building Code and the editions of ACI 318 and ASCE 7 it references, which can be older than the editions here.');
+  h += '<div class="grid g2">';
+  for (const C of Object.values(E.CODES)) h += '<div class="card codebox"><h2>' + esc(C.short) + '</h2><div><b>' + esc(C.name) + '</b></div><div class="muted" style="margin:4px 0 8px">' + esc(C.route) + '</div><div class="muted">Load combination: ' + esc(C.combo) + '</div><h3>In this version</h3><ul style="margin:0;padding-left:18px">' + what[C.id].map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  shell('codes', h + '</div>');
+}
+
+// ---------------------------------------------------------------- settings
+function viewSettings() {
+  const S = DB.settings;
+  let h = '<h1>Settings</h1><div class="grid g2"><div class="card"><h2>You</h2>' +
+    '<label class="f"><span>Your name</span><input id="sn" value="' + esc(S.name) + '"></label>' +
+    '<label class="f"><span>Your role</span><input id="sr" value="' + esc(S.role) + '"></label>' +
+    '<label class="f"><span>Bar sizes for new calculations</span><select id="sbz"><option value="metric"' + (S.bars !== 'imperial' ? ' selected' : '') + '>Metric (10, 12, 16 mm …)</option><option value="imperial"' + (S.bars === 'imperial' ? ' selected' : '') + '>Imperial (#3, #4, #5 …)</option></select></label>' +
+    '<button class="btn" id="ss">Save</button></div>' +
+    '<div class="card"><h2>Backup</h2><p class="muted">Your projects are kept on this device. Export a backup file regularly, or set an automatic backup folder in the Windows app.</p><div class="row"><button class="btn sec" id="ex">Export backup</button><label class="btn light" style="cursor:pointer">Import backup<input type="file" id="im" accept=".json" style="display:none"></label></div><div id="auto"></div></div>' +
+    '<div class="card"><h2>Updates</h2><p>Version <b>' + APP_VERSION + '</b></p><div id="upd"></div></div></div>' +
+    '<div class="card manual" id="manual"><h2>User manual</h2>' + MANUAL + '</div>';
+  shell('settings', h);
+  $('#ss').onclick = () => { S.name = $('#sn').value.trim() || S.name; S.role = $('#sr').value.trim(); S.bars = $('#sbz').value; save(); toast('Settings saved'); };
+  $('#ex').onclick = () => download('GIRDER-backup-' + today() + '.json', JSON.stringify(DB, null, 1));
+  $('#im').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const d = JSON.parse(rd.result); if (!d || !Array.isArray(d.projects)) throw new Error('not a GIRDER backup');
+        confirmBox('Replace everything on this device with the backup from <b>' + esc(f.name) + '</b> (' + d.projects.length + ' projects)?', 'Replace', () => { DB = d; localStorage.setItem(KEY, JSON.stringify(DB)); toast('Backup imported'); go('#/'); render(); });
+      } catch (err) { toast('That file is not a GIRDER backup'); }
+    };
+    rd.readAsText(f);
+  };
+  if (window.girderDesktop) {
+    const paint = async () => {
+      const i = await window.girderDesktop.getBackupInfo();
+      $('#auto').innerHTML = '<h3>Automatic backup folder</h3><p class="muted">' + (i.folder ? esc(i.folder) + '<br>Last backup: ' + (i.lastBackupAt ? fmtDate(i.lastBackupAt) + ' ' + new Date(i.lastBackupAt).toLocaleTimeString() : 'not yet') + ' · ' + i.count + ' kept (newest ' + i.keep + ')' : 'Not set. Choose a folder inside Google Drive to keep copies in the cloud.') + '</p><div class="row"><button class="btn light sm" id="cf">Choose folder</button>' + (i.folder ? '<button class="btn light sm" id="bn">Back up now</button>' : '') + '</div>';
+      $('#cf').onclick = async () => { const r = await window.girderDesktop.chooseBackupFolder(); if (r.ok) { await autoBackup(); paint(); } };
+      if ($('#bn')) $('#bn').onclick = async () => { const r = await autoBackup(); toast(r && r.ok ? 'Backed up: ' + r.file : 'Backup failed'); paint(); };
+    };
+    paint();
+    $('#upd').innerHTML = '<p class="muted">The Windows app checks for a new version when it opens and every 30 minutes.</p><button class="btn light" id="un">Check for updates now</button>';
+    $('#un').onclick = async () => { toast('Checking…'); const r = await window.girderDesktop.updateNow(); if (r && !r.updated && !r.error) toast('You have the latest version'); if (r && r.error) toast('Could not check: ' + r.error); };
+  } else {
+    $('#upd').innerHTML = '<p class="muted">The web and phone versions load the newest version each time they open with a signal.</p><button class="btn light" id="un">Reload now</button>';
+    $('#un').onclick = () => location.reload();
+  }
+}
+
+const MANUAL = `
+<details class="info"><summary>Getting started</summary><div>
+<p>GIRDER prepares structural and site engineering calculations for construction projects. Each project has one design code, and every calculation in the project is done to that code.</p>
+<ol><li>On <b>Projects</b>, choose <b>New project</b>.</li><li>Enter the project name, location and client. If the contract documents name a design code, choose it. If not, GIRDER picks the code from the location.</li><li>Open the project and choose the kind of calculation you need.</li><li>Fill in the inputs. Results update as you type.</li><li>Choose <b>Save to register</b> to give the calculation a reference number (for example B-001) and keep it.</li></ol>
+</div></details>
+<details class="info"><summary>The design code and why it is locked</summary><div>
+<p>The governing code is shown at the top of every project. It is chosen in this order:</p>
+<ol><li>The code named in the contract documents.</li><li>The code for the project's location. For Jamaica this is ACI 318 with ASCE 7, the route the National Building Code takes through the International Building Code.</li></ol>
+<p>When the first calculation is saved, the code is locked. Load factors and material factors are calibrated to work together inside each code, so mixing codes in one design is not safe.</p>
+<p>To change the code, open <b>Edit project</b> and pick a different code. The existing calculations are marked <b>Superseded</b> and stay in the register for the record.</p>
+</div></details>
+<details class="info"><summary>Entering loads</summary><div>
+<p>Enter loads as characteristic (working) values. GIRDER applies the load factors of the project code and shows the combination it used. Self-weight of beams, slabs and footings is added for you.</p>
+<p>Use an <b>Area loads</b> calculation to build up a floor or roof load from its layers and choose the live load for its use. Its results give the dead and live loads in kPa to enter on beams and slabs.</p>
+<p>On a beam, <b>Floor / roof width carried</b> with the floor dead and live loads turns an area load into a line load on the beam.</p>
+</div></details>
+<details class="info"><summary>Beams and slabs</summary><div>
+<p>Choose the support condition. For continuous spans GIRDER uses the moment coefficients that the code provides. Eurocode 2 has no coefficient table, so for continuous spans choose <b>From analysis</b> and enter the design moments and shear from your frame analysis.</p>
+<p>GIRDER picks the number of bars for the bar size you choose and checks they fit in one layer. If they do not fit, choose a larger bar or a wider section.</p>
+<p>Slabs are one-way, designed as a strip 1 metre wide, with main, top and distribution steel.</p>
+</div></details>
+<details class="info"><summary>Columns</summary><div>
+<p>Enter the section, clear height, axial loads and the design moment from your analysis. GIRDER checks slenderness first. If the column is slender it tells you, because second-order design is outside this version.</p>
+<p>The capacity check uses an interaction diagram for the section. The green or red dot on the diagram is the design load.</p>
+</div></details>
+<details class="info"><summary>Pad footings</summary><div>
+<p>Enter the column size, the dead and live loads from the column and the allowable bearing pressure from the soil report. Leave the footing size blank and GIRDER sizes a square footing. Enter a size to check a footing you already have.</p>
+<p>GIRDER checks bearing pressure, bending each way, beam shear and punching shear.</p>
+</div></details>
+<details class="info"><summary>Wind and seismic</summary><div>
+<p>These are available for projects on ACI 318 / ASCE 7. For wind, enter the basic wind speed from the code's wind map for the site and the external pressure coefficients (GCp) for each zone. For seismic, enter SDS and SD1 for the site, choose the lateral system and list each level with its height and weight.</p>
+</div></details>
+<details class="info"><summary>Results, checks and printing</summary><div>
+<p>Every result shows the formula used, the value and the clause of the code. Green rows pass and red rows do not; a note under a red row says what to change.</p>
+<p>Choose <b>Print calc sheet</b> to print the calculation with the project details, inputs, steps and sign-off block. Use your printer's <b>Save as PDF</b> option to keep a PDF copy.</p>
+</div></details>
+<details class="info"><summary>Compare codes</summary><div>
+<p>From a saved beam, slab, column, footing or area load calculation, choose <b>Compare codes</b> to run the same element through the other codes. The comparison is for information only. It is not saved and it is not the design.</p>
+</div></details>
+<details class="info"><summary>Sign-off and the register</summary><div>
+<p>Each calculation moves through <b>Draft</b>, <b>Checked</b> and <b>Signed off</b>. Enter who checked it, and the registered engineer and registration number for sign-off. A signed-off calculation is locked; set it back to Draft to change it. A calculation that does not pass all checks cannot be signed off.</p>
+<p>The <b>Calculation register</b> lists every calculation in the project. Filter it, print it, or export it to a spreadsheet (CSV).</p>
+<p>GIRDER is a calculation aid. Final designs must be signed off by a registered engineer.</p>
+</div></details>
+<details class="info"><summary>Backups and updates</summary><div>
+<p>Projects are kept on the device you use. Choose <b>Export backup</b> in Settings to save a backup file, and <b>Import backup</b> to restore one. In the Windows app you can choose a folder, for example inside Google Drive, for automatic dated backups.</p>
+<p>The Windows app checks for a new version when it opens and every 30 minutes, then asks you to reload. Your projects stay as they are when the app updates.</p>
+</div></details>`;
+
+// ---------------------------------------------------------------- start
+load();
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

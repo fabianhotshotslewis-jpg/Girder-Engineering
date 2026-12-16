@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Builds ../index.html (the single-file app) from the files in src/."""
+import os
+here = os.path.dirname(os.path.abspath(__file__))
+r = lambda n: open(os.path.join(here, n), encoding='utf-8').read()
+html = r('index.template.html').replace('/*STYLE*/', r('style.css')).replace('/*ENGINE*/', r('engine.js')).replace('/*UI*/', r('ui.js'))
+open(os.path.join(here, '..', 'index.html'), 'w', encoding='utf-8').write(html)
+print('index.html built,', len(html), 'bytes')
