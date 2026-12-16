@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1127,7 +1127,7 @@ const MANUAL = `
 <details class="info"><summary>Engineering calculator</summary><div>
 <p>Open <b>Calculator</b> in the top bar from anywhere in GIRDER. Its tabs are:</p>
 <ul><li><b>Calculator</b>: a scientific calculator. Use the keys or type, for example <i>0.85*27.6*230*450/1000</i>, and press Enter or =. It has sin, cos and tan in degrees (or radians with RAD), square root, powers (^), π, % and <b>ans</b> for the last answer. Tap a line in History to use it again.</li>
-<li><b>Units</b>: choose what you are converting (length, width, thickness, depth, height, diameter, span, spacing, cover, area, volume, weight, force, pressure and stress, moment, line load, unit weight, flow, speed or temperature), type the value and pick the unit to convert <b>From</b> and <b>To</b>. <b>⇅ Swap</b> turns it round. <b>Show it in the other units</b> lists the same value in every other unit.</li>
+<li><b>Units</b>: choose what you are converting (length, width, thickness, depth, height, diameter, span, spacing, cover, area, volume, weight, force, pressure and stress, moment, line load, unit weight, flow, speed or temperature), type the value and pick the unit to convert <b>From</b> and <b>To</b>. For <b>Area</b> and <b>Volume</b>, choose <b>Work it out from sizes</b> and type the length, width and (for volume) the thickness or depth, each in its own unit, then pick the unit for the answer; choose <b>I already have the area</b> to convert an area you know. <b>⇅ Swap</b> turns it round. <b>Show it in the other units</b> lists the same value in every other unit.</li>
 <li><b>Rebar</b>: area and weight of a bar size, totals for a number of bars, steel area at a spacing, and the bars or spacing needed for a steel area.</li>
 <li><b>Concrete</b>: volume of slabs, beams, footings, round columns and stair flights with a waste allowance, and an approximate cement, sand and stone estimate for site-mixed concrete.</li>
 <li><b>Blocks</b>: wall area after openings, blocks per m², blocks to order, and approximate mortar and core-fill grout.</li>

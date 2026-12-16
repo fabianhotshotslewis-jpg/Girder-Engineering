@@ -119,3 +119,5 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 .uans div{font-size:16px;font-weight:600;margin-top:4px}
 .uans b{display:block;font-size:30px;line-height:1.2;margin-top:2px;word-break:break-word}
 @media (max-width:520px){.uconv{grid-template-columns:1fr}.uconv .btn{margin:0 0 6px;justify-self:start}}
+
+.udim{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}

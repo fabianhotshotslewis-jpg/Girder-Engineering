@@ -130,6 +130,8 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 .uans b{display:block;font-size:30px;line-height:1.2;margin-top:2px;word-break:break-word}
 @media (max-width:520px){.uconv{grid-template-columns:1fr}.uconv .btn{margin:0 0 6px;justify-self:start}}
 
+.udim{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+
 </style>
 </head>
 <body>
@@ -1784,7 +1786,7 @@ Object.assign(GE, { WSHAPES, BOLTS, BOLT_GRADES, DUTY, steelSection: section });
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -2910,7 +2912,7 @@ const MANUAL = `
 <details class="info"><summary>Engineering calculator</summary><div>
 <p>Open <b>Calculator</b> in the top bar from anywhere in GIRDER. Its tabs are:</p>
 <ul><li><b>Calculator</b>: a scientific calculator. Use the keys or type, for example <i>0.85*27.6*230*450/1000</i>, and press Enter or =. It has sin, cos and tan in degrees (or radians with RAD), square root, powers (^), π, % and <b>ans</b> for the last answer. Tap a line in History to use it again.</li>
-<li><b>Units</b>: choose what you are converting (length, width, thickness, depth, height, diameter, span, spacing, cover, area, volume, weight, force, pressure and stress, moment, line load, unit weight, flow, speed or temperature), type the value and pick the unit to convert <b>From</b> and <b>To</b>. <b>⇅ Swap</b> turns it round. <b>Show it in the other units</b> lists the same value in every other unit.</li>
+<li><b>Units</b>: choose what you are converting (length, width, thickness, depth, height, diameter, span, spacing, cover, area, volume, weight, force, pressure and stress, moment, line load, unit weight, flow, speed or temperature), type the value and pick the unit to convert <b>From</b> and <b>To</b>. For <b>Area</b> and <b>Volume</b>, choose <b>Work it out from sizes</b> and type the length, width and (for volume) the thickness or depth, each in its own unit, then pick the unit for the answer; choose <b>I already have the area</b> to convert an area you know. <b>⇅ Swap</b> turns it round. <b>Show it in the other units</b> lists the same value in every other unit.</li>
 <li><b>Rebar</b>: area and weight of a bar size, totals for a number of bars, steel area at a spacing, and the bars or spacing needed for a steel area.</li>
 <li><b>Concrete</b>: volume of slabs, beams, footings, round columns and stair flights with a waste allowance, and an approximate cement, sand and stone estimate for site-mixed concrete.</li>
 <li><b>Blocks</b>: wall area after openings, blocks per m², blocks to order, and approximate mortar and core-fill grout.</li>
@@ -2996,9 +2998,12 @@ function calcSave(st) { try { localStorage.setItem('girder.calc', JSON.stringify
 const ctile = (label, val, sub) => '<div class="ctile"><span>' + esc(label) + '</span><b>' + val + '</b>' + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</div>';
 const cnum = (id, label, val, unit, extra) => '<label class="f"><span>' + esc(label) + (unit ? ' <em>(' + esc(unit) + ')</em>' : '') + '</span><input id="' + id + '" inputmode="decimal" value="' + esc(val == null ? '' : val) + '"' + (extra || '') + '></label>';
 const csel = (id, label, opts, val) => '<label class="f"><span>' + esc(label) + '</span><select id="' + id + '">' + opts.map(([v, l]) => '<option value="' + esc(v) + '"' + (String(v) === String(val) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
+// Detach handlers from the inputs about to be replaced: removing a focused box fires its change event
+function cunbind() { document.querySelectorAll('#cbody input, #cbody select, #cbody textarea').forEach((el) => { el.oninput = null; el.onchange = null; el.onkeydown = null; }); }
 const vnum = (id) => { const el = $('#' + id); if (!el) return NaN; try { return el.value.trim() === '' ? NaN : calcEval(el.value, true); } catch (e) { return NaN; } };
 
 function viewCalculator(tab) {
+  cunbind();
   tab = CALC_TABS.find((t) => t[0] === tab) ? tab : (calcState().tab || 'calc');
   const st = calcState(); st.tab = tab; calcSave(st);
   let h = '<h1>Engineering calculator</h1><div class="tabs">' + CALC_TABS.map(([k, l]) => '<a href="#/calc/' + k + '" class="' + (k === tab ? 'on' : '') + '">' + l + '</a>').join('') + '</div><div id="cbody"></div>';
@@ -3008,6 +3013,7 @@ function viewCalculator(tab) {
 
 // --- scientific calculator
 function calcBasic() {
+  cunbind();
   const st = calcState();
   const keys = [['sin(', 'cos(', 'tan(', '√(', '^'], ['asin(', 'acos(', 'atan(', 'π', '%'], ['7', '8', '9', '(', ')'], ['4', '5', '6', '×', '÷'], ['1', '2', '3', '+', '−'], ['0', '.', 'ans', '⌫', '=']];
   $('#cbody').innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,520px) minmax(0,1fr);align-items:start" id="cgrid"><div class="card">' +
@@ -3061,33 +3067,60 @@ const UDEF = { Length: ['ft', 'm'], Width: ['in', 'mm'], Thickness: ['in', 'mm']
   Area: ['ft²', 'm²'], Volume: ['yd³', 'm³'], 'Mass / weight': ['lb', 'kg'], Force: ['kip', 'kN'], 'Pressure / stress': ['psi', 'MPa (N/mm²)'], Moment: ['kip·ft', 'kN·m'],
   'Line load': ['lb/ft', 'kN/m'], 'Unit weight / density': ['lb/ft³ (pcf)', 'kN/m³'], Flow: ['US gpm', 'L/s'], Speed: ['mph', 'km/h'], Temperature: ['°F', '°C'] };
 function calcUnits() {
-  const st = calcState(), cat = CONV_CATS.includes(st.ucat) ? st.ucat : 'Pressure / stress';
+  cunbind();
+  const st = calcState(), cat = CONV_CATS.includes(st.ucat) ? st.ucat : 'Area';
   const U = unitsOf(cat), names = U.map((u) => u[0]), d = UDEF[cat] || [names[0], names[1]];
   const from = names.includes(st.ufrom) ? st.ufrom : d[0], to = names.includes(st.uto) ? st.uto : d[1];
-  $('#cbody').innerHTML = '<div class="card" style="max-width:640px">' +
-    csel('ucat', 'What to convert', CONV_CATS.map((k) => [k, k]), cat) +
-    cnum('uval', 'Value', st.uval == null ? 1 : st.uval, '') +
-    '<div class="uconv">' + csel('ufrom', 'From', names.map((n) => [n, n]), from) + '<button class="btn sec" id="uswap" title="Swap From and To">⇅ Swap</button>' + csel('uto', 'To', names.map((n) => [n, n]), to) + '</div>' +
-    '<div id="uout"></div>' + info('Notes', 'Width, thickness, depth, height, diameter, span, spacing and cover are all lengths, so they use the length units. Force and weight units use standard gravity (9.80665 m/s²): 1 kgf = 9.807 N. You can type a sum in Value, for example 2400*9.81/1000.') + '</div>';
+  const sizes = (cat === 'Area' || cat === 'Volume') && st.umode !== 'value';
+  const L = UNITS.Length.map((u) => [u[0], u[0]]);
+  const dimRow = (id, label, defV, defU) => '<div class="udim">' + cnum(id, label, (st.dims || {})[id] ?? defV, '') + csel(id + 'u', 'Unit', L, (st.dims || {})[id + 'u'] || defU) + '</div>';
+  let h = '<div class="card" style="max-width:640px">' + csel('ucat', 'What to convert', CONV_CATS.map((k) => [k, k]), cat);
+  if (cat === 'Area' || cat === 'Volume') h += '<div class="row" style="margin-bottom:10px"><button class="btn sm ' + (sizes ? 'sec' : 'light') + '" id="umsize">Work it out from sizes</button><button class="btn sm ' + (sizes ? 'light' : 'sec') + '" id="umval">I already have the ' + cat.toLowerCase() + '</button></div>';
+  if (sizes) {
+    h += dimRow('dl', 'Length', 20, 'ft') + dimRow('dw', 'Width', 12, 'ft') + (cat === 'Volume' ? dimRow('dd', 'Thickness / depth', 4, 'in') : '') +
+      cnum('dn', 'How many', (st.dims || {}).dn ?? 1, '') + csel('uto', 'Answer in', names.map((n) => [n, n]), to);
+  } else {
+    h += cnum('uval', 'Value', st.uval == null ? 1 : st.uval, '') +
+      '<div class="uconv">' + csel('ufrom', 'From', names.map((n) => [n, n]), from) + '<button class="btn sec" id="uswap" title="Swap From and To">⇅ Swap</button>' + csel('uto', 'To', names.map((n) => [n, n]), to) + '</div>';
+  }
+  h += '<div id="uout"></div>' + info('Notes', 'For area and volume, type each size in the unit you have it in — they can be different, for example a slab 20 ft long, 12 ft wide and 4 in thick. Width, thickness, depth, height, diameter, span, spacing and cover are all lengths. Force and weight units use standard gravity (9.80665 m/s²). Any box takes a sum, for example 12+6.') + '</div>';
+  $('#cbody').innerHTML = h;
+  const lenF = (u) => UNITS.Length.find((x) => x[0] === u)[1];
   const paint = () => {
-    const S = calcState(); S.ucat = $('#ucat').value; S.ufrom = $('#ufrom').value; S.uto = $('#uto').value; S.uval = $('#uval').value; calcSave(S);
-    const v = vnum('uval'), Ux = unitsOf(S.ucat);
-    if (!isFinite(v)) { $('#uout').innerHTML = '<p class="muted">Enter a value.</p>'; return; }
-    const f = Ux.find((u) => u[0] === S.ufrom);
-    const conv = (u) => S.ucat === 'Temperature' ? convTemp(v, S.ufrom, u[0]) : v * f[1] / u[1];
-    const t = Ux.find((u) => u[0] === S.uto);
-    const others = Ux.filter((u) => u[0] !== S.ufrom && u[0] !== S.uto).map((u) => '<tr><td class="v">' + esc(nice(conv(u), 6)) + '</td><td>' + esc(u[0]) + '</td></tr>').join('');
-    $('#uout').innerHTML = '<div class="uans"><span>' + esc(S.ucat) + '</span><div>' + esc(nice(v, 8)) + ' ' + esc(S.ufrom) + ' =</div><b>' + esc(nice(conv(t), 6)) + ' ' + esc(S.uto) + '</b></div>' +
+    const S = calcState(); S.ucat = $('#ucat').value; S.uto = $('#uto').value;
+    const Ux = unitsOf(S.ucat), t = Ux.find((u) => u[0] === S.uto) || Ux[0];
+    let base, lead, conv;
+    if (sizes) {
+      S.dims = Object.assign(S.dims || {}, { dl: $('#dl').value, dlu: $('#dlu').value, dw: $('#dw').value, dwu: $('#dwu').value, dn: $('#dn').value });
+      if ($('#dd')) Object.assign(S.dims, { dd: $('#dd').value, ddu: $('#ddu').value });
+      const l = vnum('dl') * lenF($('#dlu').value), w = vnum('dw') * lenF($('#dwu').value), n = isFinite(vnum('dn')) ? vnum('dn') : 1;
+      const dd = $('#dd') ? vnum('dd') * lenF($('#ddu').value) : 1;
+      base = l * w * dd * n; // m² or m³
+      const sz = $('#dl').value + ' ' + $('#dlu').value + ' × ' + $('#dw').value + ' ' + $('#dwu').value + ($('#dd') ? ' × ' + $('#dd').value + ' ' + $('#ddu').value : '') + (n !== 1 ? ' × ' + nice(n) : '');
+      lead = sz + ' =';
+      conv = (u) => base / u[1];
+    } else {
+      S.ufrom = $('#ufrom').value; S.uval = $('#uval').value;
+      const v = vnum('uval'), f = Ux.find((u) => u[0] === S.ufrom);
+      base = v; lead = nice(v, 8) + ' ' + S.ufrom + ' =';
+      conv = (u) => S.ucat === 'Temperature' ? convTemp(v, S.ufrom, u[0]) : v * f[1] / u[1];
+    }
+    calcSave(S);
+    if (!isFinite(base)) { $('#uout').innerHTML = '<p class="muted">' + (sizes ? 'Enter the sizes.' : 'Enter a value.') + '</p>'; return; }
+    const others = Ux.filter((u) => u[0] !== S.uto && (sizes || u[0] !== S.ufrom)).map((u) => '<tr><td class="v">' + esc(nice(conv(u), 6)) + '</td><td>' + esc(u[0]) + '</td></tr>').join('');
+    $('#uout').innerHTML = '<div class="uans"><span>' + esc(S.ucat) + '</span><div>' + esc(lead) + '</div><b>' + esc(nice(conv(t), 6)) + ' ' + esc(S.uto) + '</b></div>' +
       (others ? '<details class="info"><summary>Show it in the other units</summary><div><table>' + others + '</table></div></details>' : '');
   };
   $('#ucat').onchange = () => { const S = calcState(); const was = unitsOf(S.ucat || ''); S.ucat = $('#ucat').value; if (unitsOf(S.ucat) !== was) { S.ufrom = ''; S.uto = ''; } else { const dd = UDEF[S.ucat]; if (dd) { S.ufrom = dd[0]; S.uto = dd[1]; } } calcSave(S); calcUnits(); };
-  $('#uswap').onclick = () => { const a = $('#ufrom').value; $('#ufrom').value = $('#uto').value; $('#uto').value = a; paint(); };
-  $('#ufrom').onchange = paint; $('#uto').onchange = paint; $('#uval').oninput = paint;
+  if ($('#umsize')) { $('#umsize').onclick = () => { const S = calcState(); S.umode = 'sizes'; S.ufrom = ''; calcSave(S); calcUnits(); }; $('#umval').onclick = () => { const S = calcState(); S.umode = 'value'; calcSave(S); calcUnits(); }; }
+  if ($('#uswap')) $('#uswap').onclick = () => { const a = $('#ufrom').value; $('#ufrom').value = $('#uto').value; $('#uto').value = a; paint(); };
+  document.querySelectorAll('#cbody input, #cbody select:not(#ucat)').forEach((el) => { el.oninput = paint; el.onchange = paint; });
   paint();
 }
 
 // --- rebar
 function calcRebar() {
+  cunbind();
   const st = calcState().rb || {}, sys = st.sys || DB.settings.bars || 'metric';
   const bars = E.BARS[sys === 'imperial' ? 'imperial' : 'metric'];
   $('#cbody').innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start"><div class="card">' +
@@ -3116,6 +3149,7 @@ function calcRebar() {
 // --- concrete volumes
 const MIXES = [['1:1.5:3', '1 : 1.5 : 3 (about 25 MPa, structural)', 400, 0.42, 0.84], ['1:2:4', '1 : 2 : 4 (about 20 MPa, general)', 320, 0.45, 0.90], ['1:3:6', '1 : 3 : 6 (blinding, mass concrete)', 220, 0.47, 0.94]];
 function calcConcrete() {
+  cunbind();
   const st = calcState().cc || {};
   const shape = st.shape || 'rect';
   $('#cbody').innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start"><div class="card">' +
@@ -3150,6 +3184,7 @@ function calcConcrete() {
 
 // --- blocks
 function calcBlocks() {
+  cunbind();
   const st = calcState().bk || {};
   $('#cbody').innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start"><div class="card">' +
     '<h3>Wall</h3><div class="fg">' + cnum('bl', 'Total wall length', st.l ?? 20, 'm') + cnum('bh', 'Wall height', st.h ?? 3, 'm') + '</div>' +
@@ -3178,6 +3213,7 @@ function calcBlocks() {
 
 // --- roof and slopes
 function calcRoof() {
+  cunbind();
   const st = calcState().rf || {};
   $('#cbody').innerHTML = '<div class="grid g2" style="align-items:start"><div class="card"><h2>Roof</h2><div class="fg">' +
     csel('rft', 'Roof type', [['gable', 'Gable (two slopes)'], ['mono', 'Lean-to (one slope)']], st.t || 'gable') +
@@ -3227,6 +3263,7 @@ const SHAPES2 = {
   sphere: ['Cone and sphere (volume)', [['d', 'Diameter'], ['h', 'Cone height']], (v) => ({ 'Sphere volume': Math.PI * Math.pow(v.d, 3) / 6, 'Cone volume': Math.PI * v.d * v.d / 4 * v.h / 3 })]
 };
 function calcShapes() {
+  cunbind();
   const st = calcState().sh || {}, k = SHAPES2[st.k] ? st.k : 'rect', S2 = SHAPES2[k];
   $('#cbody').innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start"><div class="card">' + csel('shk', 'Shape', Object.entries(SHAPES2).map(([kk, v]) => [kk, v[0]]), k) +
     '<div class="fg">' + S2[1].map(([id, l]) => cnum('sh_' + id, l, (st.v || {})[id] ?? '', 'any one unit')).join('') + '</div>' + info('Units', 'Use the same unit for every length (all metres, or all millimetres). Areas come out in that unit squared and volumes in that unit cubed.') + '</div><div id="shout"></div></div>';
