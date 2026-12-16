@@ -111,3 +111,11 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 .ctile b{font-size:19px;margin-top:2px}
 .ctile em{font-style:normal;font-size:12px;color:#CBD5E1;margin-top:2px}
 @media (max-width:900px){#cbody .grid{grid-template-columns:minmax(0,1fr)!important}}
+
+.uconv{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}
+.uconv .btn{margin-bottom:9px}
+.uans{background:var(--navy);color:#fff;border-radius:12px;padding:14px 16px;margin:6px 0 10px}
+.uans span{display:block;font-size:12px;font-weight:700;color:#FDBA74;text-transform:uppercase;letter-spacing:.5px}
+.uans div{font-size:16px;font-weight:600;margin-top:4px}
+.uans b{display:block;font-size:30px;line-height:1.2;margin-top:2px;word-break:break-word}
+@media (max-width:520px){.uconv{grid-template-columns:1fr}.uconv .btn{margin:0 0 6px;justify-self:start}}

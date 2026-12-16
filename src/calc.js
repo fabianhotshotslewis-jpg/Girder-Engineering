@@ -129,26 +129,35 @@ function calcBasic() {
 }
 
 // --- unit converter
+const DIMS = ['Length', 'Width', 'Thickness', 'Depth', 'Height', 'Diameter', 'Span', 'Spacing', 'Cover', 'Distance'];
+const CONV_CATS = DIMS.concat(Object.keys(UNITS).filter((k) => k !== 'Length'));
+const unitsOf = (cat) => UNITS[DIMS.includes(cat) ? 'Length' : cat];
+const UDEF = { Length: ['ft', 'm'], Width: ['in', 'mm'], Thickness: ['in', 'mm'], Depth: ['in', 'mm'], Height: ['ft', 'm'], Diameter: ['in', 'mm'], Span: ['ft', 'm'], Spacing: ['in', 'mm'], Cover: ['in', 'mm'], Distance: ['mile', 'km'],
+  Area: ['ft²', 'm²'], Volume: ['yd³', 'm³'], 'Mass / weight': ['lb', 'kg'], Force: ['kip', 'kN'], 'Pressure / stress': ['psi', 'MPa (N/mm²)'], Moment: ['kip·ft', 'kN·m'],
+  'Line load': ['lb/ft', 'kN/m'], 'Unit weight / density': ['lb/ft³ (pcf)', 'kN/m³'], Flow: ['US gpm', 'L/s'], Speed: ['mph', 'km/h'], Temperature: ['°F', '°C'] };
 function calcUnits() {
-  const st = calcState(), cat = UNITS[st.ucat] ? st.ucat : 'Pressure / stress';
-  const U = UNITS[cat];
-  const from = U.find((u) => u[0] === st.ufrom) ? st.ufrom : U[cat === 'Pressure / stress' ? 5 : 0][0];
-  $('#cbody').innerHTML = '<div class="card" style="max-width:760px">' +
-    '<div class="fg">' + csel('ucat', 'What to convert', Object.keys(UNITS).map((k) => [k, k]), cat) + cnum('uval', 'Value', st.uval == null ? 1 : st.uval, '') + csel('ufrom', 'From', U.map((u) => [u[0], u[0]]), from) + '</div>' +
-    '<div id="uout"></div>' + info('Notes', 'Force and weight units use standard gravity (9.80665 m/s²), so 1 kgf = 9.807 N and 1 kg/m³ of mass weighs 0.0098 kN/m³. You can type a sum in Value, for example 2400*9.81/1000.') + '</div>';
+  const st = calcState(), cat = CONV_CATS.includes(st.ucat) ? st.ucat : 'Pressure / stress';
+  const U = unitsOf(cat), names = U.map((u) => u[0]), d = UDEF[cat] || [names[0], names[1]];
+  const from = names.includes(st.ufrom) ? st.ufrom : d[0], to = names.includes(st.uto) ? st.uto : d[1];
+  $('#cbody').innerHTML = '<div class="card" style="max-width:640px">' +
+    csel('ucat', 'What to convert', CONV_CATS.map((k) => [k, k]), cat) +
+    cnum('uval', 'Value', st.uval == null ? 1 : st.uval, '') +
+    '<div class="uconv">' + csel('ufrom', 'From', names.map((n) => [n, n]), from) + '<button class="btn sec" id="uswap" title="Swap From and To">⇅ Swap</button>' + csel('uto', 'To', names.map((n) => [n, n]), to) + '</div>' +
+    '<div id="uout"></div>' + info('Notes', 'Width, thickness, depth, height, diameter, span, spacing and cover are all lengths, so they use the length units. Force and weight units use standard gravity (9.80665 m/s²): 1 kgf = 9.807 N. You can type a sum in Value, for example 2400*9.81/1000.') + '</div>';
   const paint = () => {
-    const S = calcState(); S.ucat = $('#ucat').value; S.ufrom = $('#ufrom').value; S.uval = $('#uval').value; calcSave(S);
-    const v = vnum('uval'), Ux = UNITS[S.ucat];
+    const S = calcState(); S.ucat = $('#ucat').value; S.ufrom = $('#ufrom').value; S.uto = $('#uto').value; S.uval = $('#uval').value; calcSave(S);
+    const v = vnum('uval'), Ux = unitsOf(S.ucat);
     if (!isFinite(v)) { $('#uout').innerHTML = '<p class="muted">Enter a value.</p>'; return; }
     const f = Ux.find((u) => u[0] === S.ufrom);
-    const rows = Ux.filter((u) => u[0] !== S.ufrom).map((u) => {
-      const r = S.ucat === 'Temperature' ? convTemp(v, S.ufrom, u[0]) : v * f[1] / u[1];
-      return '<tr><td class="v" style="font-size:16px">' + esc(nice(r, 6)) + '</td><td>' + esc(u[0]) + '</td></tr>';
-    });
-    $('#uout').innerHTML = '<div class="sum"><div>' + esc(nice(v, 8)) + ' ' + esc(S.ufrom) + ' =</div></div><div class="card" style="padding:0"><table>' + rows.join('') + '</table></div>';
+    const conv = (u) => S.ucat === 'Temperature' ? convTemp(v, S.ufrom, u[0]) : v * f[1] / u[1];
+    const t = Ux.find((u) => u[0] === S.uto);
+    const others = Ux.filter((u) => u[0] !== S.ufrom && u[0] !== S.uto).map((u) => '<tr><td class="v">' + esc(nice(conv(u), 6)) + '</td><td>' + esc(u[0]) + '</td></tr>').join('');
+    $('#uout').innerHTML = '<div class="uans"><span>' + esc(S.ucat) + '</span><div>' + esc(nice(v, 8)) + ' ' + esc(S.ufrom) + ' =</div><b>' + esc(nice(conv(t), 6)) + ' ' + esc(S.uto) + '</b></div>' +
+      (others ? '<details class="info"><summary>Show it in the other units</summary><div><table>' + others + '</table></div></details>' : '');
   };
-  $('#ucat').onchange = () => { const S = calcState(); S.ucat = $('#ucat').value; S.ufrom = ''; calcSave(S); calcUnits(); };
-  $('#ufrom').onchange = paint; $('#uval').oninput = paint;
+  $('#ucat').onchange = () => { const S = calcState(); const was = unitsOf(S.ucat || ''); S.ucat = $('#ucat').value; if (unitsOf(S.ucat) !== was) { S.ufrom = ''; S.uto = ''; } else { const dd = UDEF[S.ucat]; if (dd) { S.ufrom = dd[0]; S.uto = dd[1]; } } calcSave(S); calcUnits(); };
+  $('#uswap').onclick = () => { const a = $('#ufrom').value; $('#ufrom').value = $('#uto').value; $('#uto').value = a; paint(); };
+  $('#ufrom').onchange = paint; $('#uto').onchange = paint; $('#uval').oninput = paint;
   paint();
 }
 
