@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -522,7 +522,7 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
 }
 const LOGO = '<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#EA580C"/><path d="M14 14h36v8H37v20h13v8H14v-8h13V22H14z" fill="#fff"/></svg>';
@@ -533,6 +533,7 @@ function render() {
   window.scrollTo(0, 0);
   if (!DB.settings.name) return firstRun();
   if (r[0] === 'codes') return viewCodes();
+  if (r[0] === 'calc') return viewCalculator(r[1]);
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -1123,11 +1124,23 @@ const MANUAL = `
 <p>On a project's overview, <b>Export summary</b> saves a file listing every current calculation with its result, status and sign-off. In PROMETHEUS, open the project's <b>Engineering</b> tab and click <b>Import from GIRDER</b> to bring it in.</p>
 <p><b>Export quantities</b> saves a spreadsheet (CSV) of the reinforcement by bar size from the bar schedules and the earthworks volumes from cut and fill. In the TALLYMARK bill, click <b>Import GIRDER quantities</b> and choose the file; the quantities go into an <b>Engineering quantities</b> section ready to price. TALLYMARK also accepts the summary file.</p>
 </div></details>
+<details class="info"><summary>Engineering calculator</summary><div>
+<p>Open <b>Calculator</b> in the top bar from anywhere in GIRDER. Its tabs are:</p>
+<ul><li><b>Calculator</b>: a scientific calculator. Use the keys or type, for example <i>0.85*27.6*230*450/1000</i>, and press Enter or =. It has sin, cos and tan in degrees (or radians with RAD), square root, powers (^), π, % and <b>ans</b> for the last answer. Tap a line in History to use it again.</li>
+<li><b>Units</b>: converts length, area, volume, weight, force, pressure and stress (psi, ksi, MPa, kPa…), moment, line load, unit weight, flow, speed and temperature. Every unit in the group is shown at once.</li>
+<li><b>Rebar</b>: area and weight of a bar size, totals for a number of bars, steel area at a spacing, and the bars or spacing needed for a steel area.</li>
+<li><b>Concrete</b>: volume of slabs, beams, footings, round columns and stair flights with a waste allowance, and an approximate cement, sand and stone estimate for site-mixed concrete.</li>
+<li><b>Blocks</b>: wall area after openings, blocks per m², blocks to order, and approximate mortar and core-fill grout.</li>
+<li><b>Roof &amp; slopes</b>: rise, rafter length, roof plan and sheeting areas from the span and pitch, and a converter between degrees, %, 1 in N and rise in 12, with the fall over a distance.</li>
+<li><b>Shapes</b>: areas, perimeters and volumes of common shapes.</li></ul>
+<p>Any box that takes a number also takes a sum, such as 0.9*2.1. The calculator remembers what you last entered on each tab.</p>
+</div></details>
 <details class="info"><summary>Backups and updates</summary><div>
 <p>Projects are kept on the device you use. Choose <b>Export backup</b> in Settings to save a backup file, and <b>Import backup</b> to restore one. In the Windows app you can choose a folder, for example inside Google Drive, for automatic dated backups.</p>
 <p>The Windows app checks for a new version when it opens and every 30 minutes, then asks you to reload. Your projects stay as they are when the app updates.</p>
 </div></details>`;
 
+/*CALCULATOR*/
 // ---------------------------------------------------------------- start
 load();
 render();
