@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -60,7 +60,17 @@ const TYPES = {
   drain: { label: 'Gutters and downpipes', prefix: 'D', icon: '⌄' },
   runoff: { label: 'Site runoff and drains', prefix: 'R', icon: '≈' },
   existing: { label: 'Existing beam check', prefix: 'X', icon: '⌕' },
-  defects: { label: 'Condition survey', prefix: 'CS', icon: '⚑' }
+  defects: { label: 'Condition survey', prefix: 'CS', icon: '⚑' },
+  steelbeam: { label: 'Steel beam', prefix: 'SB', icon: 'Ɪ', aciOnly: true },
+  steelcol: { label: 'Steel column', prefix: 'SC', icon: 'Ɪ', aciOnly: true },
+  connection: { label: 'Bolts and welds', prefix: 'J', icon: '⊕', aciOnly: true },
+  levels: { label: 'Levelling', prefix: 'LV', icon: '⊼' },
+  earthworks: { label: 'Cut and fill', prefix: 'EW', icon: '◭' },
+  setout: { label: 'Setting out', prefix: 'SO', icon: '⌖' },
+  bearing: { label: 'Soil bearing capacity', prefix: 'G', icon: '▁' },
+  formwork: { label: 'Formwork pressure', prefix: 'FW', icon: '▯' },
+  props: { label: 'Props under a pour', prefix: 'P', icon: '╥' },
+  scaffold: { label: 'Scaffold leg load', prefix: 'SF', icon: '╫' }
 };
 const COMPARABLE = ['beam', 'slab', 'column', 'footing', 'loads', 'lap', 'existing'];
 const STATUS = ['Draft', 'Checked', 'Signed off', 'Superseded'];
@@ -345,6 +355,159 @@ function fields(type, code) {
     { k: 'rows', label: 'Defects found', t: 'list', wideList: true, cols: [['location', 'Location'], ['material', 'Material', [['concrete', 'Concrete'], ['masonry', 'Blockwork']]], ['defect', 'Defect', E.DEFECTS], ['width', 'Width / depth mm'], ['active', 'Moving?', [['unknown', 'Not known'], ['no', 'No'], ['yes', 'Yes']]]],
       def: [{ location: '', material: 'concrete', defect: 'crack', width: '', active: 'unknown' }] }
   ];
+  const steelSec = [
+    { k: 'section', label: 'Section', t: 'sel', opts: E.WSHAPES.map((w) => [w[0], w[0]]).concat([['custom', 'Other I-section — enter plate sizes']]), def: 'W12x26' },
+    { k: 'd', label: 'Depth d', unit: 'mm', t: 'num', def: 200, show: (v) => v.section === 'custom' },
+    { k: 'bf', label: 'Flange width bf', unit: 'mm', t: 'num', def: 100, show: (v) => v.section === 'custom' },
+    { k: 'tf', label: 'Flange thickness tf', unit: 'mm', t: 'num', def: 8, show: (v) => v.section === 'custom' },
+    { k: 'tw', label: 'Web thickness tw', unit: 'mm', t: 'num', def: 6, show: (v) => v.section === 'custom' },
+    { k: 'Fy', label: 'Steel grade', t: 'sel', opts: [['345', 'A992 / A572 Gr 50 — 345 MPa'], ['250', 'A36 — 250 MPa']], def: '345' }
+  ];
+  if (type === 'steelbeam') return [
+    { k: 'name', label: 'Member', t: 'text', def: 'Steel beam SB1', wide: true },
+    { h: 'Section' }, ...steelSec,
+    { h: 'Span and bracing' },
+    { k: 'L', label: 'Span', unit: 'm', t: 'num', def: 6 },
+    { k: 'support', label: 'Support condition', t: 'sel', opts: [['ss', 'Simply supported'], ['cant', 'Cantilever'], ['user', 'From analysis (enter Mu and Vu)']], def: 'ss' },
+    { k: 'Lb', label: 'Unbraced length of compression flange', unit: 'm', t: 'num', def: '', hint: 'Blank = full span; 0 if a deck holds it' },
+    { k: 'Cb', label: 'Moment gradient factor Cb', t: 'num', def: 1.14, hint: '1.14 for a simply supported beam with even load' },
+    { h: 'Loads (characteristic)' },
+    { k: 'gk', label: 'Dead line load', unit: 'kN/m', t: 'num', def: 3, hint: 'Self-weight is added for you' },
+    { k: 'qk', label: 'Live line load', unit: 'kN/m', t: 'num', def: 4 },
+    { k: 'Pg', label: 'Dead point load (mid-span / tip)', unit: 'kN', t: 'num', def: 0 },
+    { k: 'Pq', label: 'Live point load (mid-span / tip)', unit: 'kN', t: 'num', def: 0 },
+    { k: 'Mu', label: 'Design moment Mu', unit: 'kNm', t: 'num', def: 0, show: user },
+    { k: 'Vu', label: 'Design shear Vu', unit: 'kN', t: 'num', def: 0, show: user }
+  ];
+  if (type === 'steelcol') return [
+    { k: 'name', label: 'Member', t: 'text', def: 'Steel column SC1', wide: true },
+    { h: 'Section' }, ...steelSec,
+    { h: 'Height and bracing' },
+    { k: 'L', label: 'Height between braces', unit: 'm', t: 'num', def: 3.5 },
+    { k: 'Kx', label: 'Effective length factor Kx', t: 'num', def: 1 },
+    { k: 'Ky', label: 'Effective length factor Ky', t: 'num', def: 1 },
+    { k: 'Lb', label: 'Unbraced length for bending', unit: 'm', t: 'num', def: '', hint: 'Blank = full height' },
+    { k: 'Cb', label: 'Cb', t: 'num', def: 1 },
+    { h: 'Loads' },
+    { k: 'Pg', label: 'Dead axial load', unit: 'kN', t: 'num', def: 200 },
+    { k: 'Pq', label: 'Live axial load', unit: 'kN', t: 'num', def: 100 },
+    { k: 'Mx', label: 'Design moment about the major axis', unit: 'kNm', t: 'num', def: 0, hint: 'Factored, from analysis' }
+  ];
+  if (type === 'connection') {
+    const bolt = (v) => v.mode !== 'weld', weld = (v) => v.mode === 'weld';
+    return [
+      { k: 'name', label: 'Connection', t: 'text', def: 'Beam SB1 to column — fin plate', wide: true },
+      { k: 'mode', label: 'Type', t: 'sel', opts: [['bolts', 'Bolts in shear'], ['weld', 'Fillet weld']], def: 'bolts' },
+      { k: 'Vu', label: 'Design load (factored)', unit: 'kN', t: 'num', def: 100 },
+      { k: 't', label: 'Thinnest plate joined', unit: 'mm', t: 'num', def: 10 },
+      { k: 'Fu', label: 'Plate tensile strength Fu', t: 'sel', opts: [['400', '400 MPa (A36)'], ['450', '450 MPa (A992 / A572-50)']], def: '400' },
+      { h: 'Bolts', show: bolt },
+      { k: 'bolt', label: 'Bolt size', t: 'sel', opts: E.BOLTS.map((b) => [b[0], b[0]]), def: 'M20', show: bolt },
+      { k: 'grade', label: 'Bolt grade', t: 'sel', opts: E.BOLT_GRADES.map((g) => [g[0], g[1]]), def: 'A325N', show: bolt },
+      { k: 'n', label: 'Number of bolts', t: 'num', def: 3, show: bolt },
+      { k: 'planes', label: 'Shear planes', t: 'sel', opts: [['1', 'Single shear'], ['2', 'Double shear']], def: '1', show: bolt },
+      { k: 'le', label: 'Edge distance (in line of force)', unit: 'mm', t: 'num', def: 35, show: bolt },
+      { k: 's', label: 'Bolt spacing', unit: 'mm', t: 'num', def: 70, show: bolt },
+      { k: 'rowsE', label: 'Bolts next to the loaded edge', t: 'num', def: 1, show: bolt },
+      { h: 'Weld', show: weld },
+      { k: 'w', label: 'Fillet weld leg size', unit: 'mm', t: 'num', def: 6, show: weld },
+      { k: 'Lw', label: 'Total weld length', unit: 'mm', t: 'num', def: 200, show: weld },
+      { k: 'FEXX', label: 'Electrode', t: 'sel', opts: [['482', 'E70 (482 MPa)'], ['414', 'E60 (414 MPa)']], def: '482', show: weld }
+    ];
+  }
+  if (type === 'levels') return [
+    { k: 'name', label: 'Level run', t: 'text', def: 'Site levels — BM1 to BM2', wide: true },
+    { k: 'start', label: 'Starting benchmark level', unit: 'm', t: 'num', def: 100 },
+    { k: 'close', label: 'Known level of the closing benchmark', unit: 'm', t: 'num', def: '', hint: 'Blank if the run does not close' },
+    { k: 'km', label: 'Length of the run', unit: 'km', t: 'num', def: 0.2 },
+    { k: 'c', label: 'Allowed misclosure constant', unit: 'mm√km', t: 'num', def: 12 },
+    { h: 'Staff readings (m)' },
+    { k: 'rows', label: 'Readings', t: 'list', cols: [['pt', 'Point'], ['bs', 'BS'], ['is', 'IS'], ['fs', 'FS']], def: [{ pt: 'BM1', bs: '', is: '', fs: '' }, { pt: '', bs: '', is: '', fs: '' }] }
+  ];
+  if (type === 'earthworks') return [
+    { k: 'name', label: 'Area', t: 'text', def: 'Building platform', wide: true },
+    { h: 'Grid' },
+    { k: 'dx', label: 'Grid spacing across', unit: 'm', t: 'num', def: 10 },
+    { k: 'dy', label: 'Grid spacing down', unit: 'm', t: 'num', def: 10 },
+    { k: 'grid', label: 'Existing ground levels — one grid row per line', t: 'area', def: '101.20 101.00 100.80\n100.90 100.60 100.40\n100.50 100.20 99.90' },
+    { h: 'Formation and soil' },
+    { k: 'fl', label: 'Formation level', unit: 'm', t: 'num', def: 100.5 },
+    { k: 'strip', label: 'Topsoil strip', unit: 'mm', t: 'num', def: 150 },
+    { k: 'bulk', label: 'Bulking when dug', unit: '%', t: 'num', def: 25 },
+    { k: 'shrink', label: 'Shrinkage when compacted', unit: '%', t: 'num', def: 10 }
+  ];
+  if (type === 'setout') return [
+    { k: 'name', label: 'Setting out', t: 'text', def: 'Column grid — Block A', wide: true },
+    { h: 'Instrument station and backsight' },
+    { k: 'sE', label: 'Station Easting', unit: 'm', t: 'num', def: '' },
+    { k: 'sN', label: 'Station Northing', unit: 'm', t: 'num', def: '' },
+    { k: 'bE', label: 'Backsight Easting', unit: 'm', t: 'num', def: '' },
+    { k: 'bN', label: 'Backsight Northing', unit: 'm', t: 'num', def: '' },
+    { h: 'Points' },
+    { k: 'pts', label: 'Points to set out', t: 'list', cols: [['name', 'Point'], ['E', 'Easting'], ['N', 'Northing']], def: [{ name: '', E: '', N: '' }] }
+  ];
+  if (type === 'bearing') return [
+    { k: 'name', label: 'Location', t: 'text', def: 'Trial pit TP1', wide: true },
+    { h: 'Soil (from the site investigation)' },
+    { k: 'c', label: 'Cohesion c', unit: 'kPa', t: 'num', def: 0 },
+    { k: 'phi', label: 'Friction angle φ', unit: '°', t: 'num', def: 30 },
+    { k: 'gamma', label: 'Unit weight γ', unit: 'kN/m³', t: 'num', def: 18 },
+    { k: 'water', label: 'Groundwater', t: 'sel', opts: [['deep', 'Deep (below influence)'], ['base', 'At founding level'], ['surface', 'At ground surface']], def: 'deep' },
+    { h: 'Footing' },
+    { k: 'shape', label: 'Shape', t: 'sel', opts: [['square', 'Pad (square or rectangular)'], ['strip', 'Strip']], def: 'square' },
+    { k: 'B', label: 'Width B', unit: 'm', t: 'num', def: 1.5 },
+    { k: 'Lf', label: 'Length L', unit: 'm', t: 'num', def: 1.5, show: (v) => v.shape !== 'strip' },
+    { k: 'Df', label: 'Depth to founding level', unit: 'm', t: 'num', def: 1 },
+    { k: 'FS', label: 'Factor of safety', t: 'num', def: 3 },
+    { k: 'qapp', label: 'Applied pressure to check', unit: 'kPa', t: 'num', def: '' }
+  ];
+  if (type === 'formwork') return [
+    { k: 'name', label: 'Pour', t: 'text', def: 'Ground floor walls', wide: true },
+    { h: 'Pour' },
+    { k: 'el', label: 'Element', t: 'sel', opts: [['wall', 'Wall'], ['column', 'Column']], def: 'wall' },
+    { k: 'H', label: 'Height of the pour', unit: 'm', t: 'num', def: 3 },
+    { k: 'R', label: 'Rate of rise', unit: 'm/h', t: 'num', def: 2 },
+    { k: 'T', label: 'Concrete temperature', unit: '°C', t: 'num', def: 30 },
+    { k: 'dens', label: 'Concrete unit weight', unit: 'kN/m³', t: 'num', def: code === 'ACI' ? 23.6 : 25 },
+    { k: 'mix', label: 'Placing', t: 'sel', opts: [['normal', 'Normal concrete, placed from the top and vibrated'], ['scc', 'Self-compacting, or pumped from the base']], def: 'normal' },
+    code === 'ACI' ? { k: 'Cc', label: 'Cement and admixtures', t: 'sel', opts: [['1', 'Type I, II or III cement, no retarder (Cc 1.0)'], ['1.2', 'With a retarder (Cc 1.2)'], ['1.4', 'Blended cement with a retarder (Cc 1.4)']], def: '1' }
+      : { k: 'C2', label: 'Cement and admixtures', t: 'sel', opts: [['0.3', 'Ordinary Portland cement (C2 0.3)'], ['0.45', 'Blended cement, or OPC with a retarder (C2 0.45)'], ['0.6', 'Blended cement with a retarder (C2 0.6)']], def: '0.3' },
+    { h: 'Ties (optional)' },
+    { k: 'sh', label: 'Tie spacing across', unit: 'm', t: 'num', def: 0.6 },
+    { k: 'sv', label: 'Tie spacing up', unit: 'm', t: 'num', def: 0.6 },
+    { k: 'tie', label: 'Tie safe working load', unit: 'kN', t: 'num', def: '' }
+  ];
+  if (type === 'props') return [
+    { k: 'name', label: 'Pour', t: 'text', def: 'First floor slab — bay 1', wide: true },
+    { h: 'Slab and loads' },
+    { k: 't', label: 'Slab thickness', unit: 'mm', t: 'num', def: 150 },
+    { k: 'dens', label: 'Wet concrete unit weight', unit: 'kN/m³', t: 'num', def: 24 },
+    { k: 'fw', label: 'Formwork self-weight', unit: 'kPa', t: 'num', def: 0.5 },
+    { k: 'cl', label: 'Construction load', unit: 'kPa', t: 'num', def: code === 'ACI' ? 2.4 : 1.5 },
+    { h: 'Props' },
+    { k: 'a', label: 'Prop spacing one way', unit: 'm', t: 'num', def: 1.2 },
+    { k: 'b', label: 'Prop spacing other way', unit: 'm', t: 'num', def: 1.2 },
+    { k: 'swl', label: 'Prop safe working load at its height', unit: 'kN', t: 'num', def: '' }
+  ];
+  if (type === 'scaffold') {
+    const duty = code === 'ACI' ? E.DUTY.ACI : E.DUTY.EU;
+    return [
+      { k: 'name', label: 'Scaffold', t: 'text', def: 'Block A front elevation', wide: true },
+      { h: 'Scaffold' },
+      { k: 'duty', label: 'Duty', t: 'sel', opts: duty.map((d) => [d[0], d[1]]), def: code === 'ACI' ? 'medium' : '3' },
+      { k: 'L', label: 'Bay length', unit: 'm', t: 'num', def: 2.0 },
+      { k: 'W', label: 'Width', unit: 'm', t: 'num', def: 1.2 },
+      { k: 'H', label: 'Height', unit: 'm', t: 'num', def: 8 },
+      { k: 'work', label: 'Working lifts loaded at once', t: 'num', def: 1 },
+      { k: 'boarded', label: 'Boarded lifts', t: 'num', def: 2 },
+      { k: 'board', label: 'Board weight', unit: 'kPa', t: 'num', def: 0.3 },
+      { k: 'tube', label: 'Tube and fitting weight per standard', unit: 'kN/m', t: 'num', def: 0.08 },
+      { h: 'Capacity and ground' },
+      { k: 'swl', label: 'Standard capacity', unit: 'kN', t: 'num', def: '' },
+      { k: 'plate', label: 'Sole board area under one standard', unit: 'm²', t: 'num', def: 0.1 },
+      { k: 'ground', label: 'Allowable ground pressure', unit: 'kPa', t: 'num', def: 100 }
+    ];
+  }
   return [];
 }
 const flat = (fs) => fs.filter((f) => f.k);
@@ -463,12 +626,12 @@ function projTabs(P, on) {
 function viewProject(P) {
   const C = E.CODES[P.code];
   const live = P.calcs.filter((c) => c.status !== 'Superseded');
-  let h = '<div class="row" style="justify-content:space-between"><div><h1 style="margin-bottom:2px">' + esc(P.name) + '</h1><div class="muted">' + esc([P.ref, P.ptype, P.location, P.country, P.client].filter(Boolean).join(' · ')) + '</div></div><a class="btn light sm" href="#/p/' + P.id + '/edit">Edit project</a></div><div style="height:12px"></div>' + projTabs(P, 'ov');
+  let h = '<div class="row" style="justify-content:space-between"><div><h1 style="margin-bottom:2px">' + esc(P.name) + '</h1><div class="muted">' + esc([P.ref, P.ptype, P.location, P.country, P.client].filter(Boolean).join(' · ')) + '</div></div><div class="row"><button class="btn light sm" id="exj">Export summary</button><button class="btn light sm" id="exq">Export quantities</button><a class="btn light sm" href="#/p/' + P.id + '/edit">Edit project</a></div></div><div style="height:12px"></div>' + projTabs(P, 'ov');
   h += '<div class="card codebox"><div class="row" style="justify-content:space-between"><div><div class="muted">Governing design code</div><h2 style="margin:2px 0">' + esc(C.name) + '</h2><div class="muted">' + esc(P.codeReason || '') + '</div></div>' +
     '<div class="lock">' + (P.codeLocked ? '🔒 Locked' : 'Locks when the first calculation is saved') + '</div></div>' +
     info('Why one code per project', 'Each code sets its load factors and its strength factors to work together. Taking loads from one code and member strengths from another can give a design that looks right but is not safe. GIRDER keeps every calculation in a project on the same code. To see how another code would treat the same element, open the calculation and use Compare — those results are for information only.') + '</div>';
   h += '<h3>New calculation</h3><div class="grid g2">';
-  const groups = [['Loads', ['loads', 'wind', 'seismic', 'uplift']], ['Reinforced concrete', ['beam', 'slab', 'column', 'footing']], ['Reinforcement', ['lap', 'bbs']], ['Masonry and roofs', ['masonry', 'timber']], ['Drainage', ['drain', 'runoff']], ['Assessment and repair', ['existing', 'defects']]];
+  const groups = [['Loads', ['loads', 'wind', 'seismic', 'uplift']], ['Reinforced concrete', ['beam', 'slab', 'column', 'footing']], ['Reinforcement', ['lap', 'bbs']], ['Masonry and roofs', ['masonry', 'timber']], ['Steel', ['steelbeam', 'steelcol', 'connection']], ['Drainage', ['drain', 'runoff']], ['Site and earthworks', ['levels', 'earthworks', 'setout', 'bearing']], ['Temporary works', ['formwork', 'props', 'scaffold']], ['Assessment and repair', ['existing', 'defects']]];
   for (const [g, ts] of groups) {
     h += '<div class="card"><h2>' + g + '</h2><div class="row">';
     for (const t of ts) {
@@ -480,6 +643,35 @@ function viewProject(P) {
   h += '</div>';
   h += '<h3>Recent calculations</h3>' + registerTable(P, live.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || '')).slice(0, 8));
   shell('home', h); bindRegister(P);
+  $('#exj').onclick = () => download(P.name.replace(/[^\w\- ]+/g, '') + ' - GIRDER summary.json', JSON.stringify(projectSummary(P), null, 1));
+  $('#exq').onclick = () => {
+    const q = projectSummary(P).quantities;
+    const rows = [['Item', 'Unit', 'Quantity', 'From']];
+    for (const [k, v] of Object.entries(q.rebarKg)) rows.push(['Reinforcement ' + k, 'kg', v.toFixed(1), 'Bar schedules']);
+    if (q.cutM3 || q.fillM3) { rows.push(['Excavation (cut, in place)', 'm³', q.cutM3.toFixed(1), 'Cut and fill']); rows.push(['Filling (compacted)', 'm³', q.fillM3.toFixed(1), 'Cut and fill']); }
+    if (q.topsoilM3) rows.push(['Topsoil strip', 'm³', q.topsoilM3.toFixed(1), 'Cut and fill']);
+    if (rows.length === 1) { toast('No bar schedules or cut-and-fill calculations in this project yet'); return; }
+    download(P.name.replace(/[^\w\- ]+/g, '') + ' - quantities.csv', rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv');
+  };
+}
+// Project summary for PROMETHEUS / TALLYMARK / KEYSTONE
+function projectSummary(P) {
+  const live = P.calcs.filter((c) => c.status !== 'Superseded');
+  const q = { rebarKg: {}, cutM3: 0, fillM3: 0, topsoilM3: 0 };
+  for (const c of live) {
+    if (c.type === 'bbs') { const R = E.run('bbs', c.code, c.inputs); for (const [k, v] of Object.entries((R.out && R.out.bySize) || {})) q.rebarKg[k] = (q.rebarKg[k] || 0) + v * (1 + (parseFloat(c.inputs.waste) || 0) / 100); }
+    if (c.type === 'earthworks') {
+      const R = E.run('earthworks', c.code, c.inputs);
+      const num = (re) => { const st = R.steps.find((x) => x.label && re.test(x.label)); return st ? parseFloat(String(st.value).replace(/,/g, '')) || 0 : 0; };
+      q.cutM3 += num(/^Cut \(in place\)/); q.fillM3 += num(/^Fill \(compacted\)/); q.topsoilM3 += num(/^Topsoil strip/);
+    }
+  }
+  return {
+    app: 'GIRDER', version: APP_VERSION, exported: new Date().toISOString(),
+    project: { name: P.name, ref: P.ref || '', client: P.client || '', location: [P.location, P.country].filter(Boolean).join(', '), code: E.CODES[P.code].name },
+    calculations: live.map((c) => ({ ref: c.ref, type: TYPES[c.type].label, element: c.name, result: c.ok ? 'PASS' : 'DOES NOT PASS', status: c.status, summary: c.summary || [], preparedBy: c.preparedBy || '', checkedBy: c.checkedBy || '', signedOffBy: c.signedBy || '', signedOffDate: c.signedDate || '', updated: c.updated })),
+    quantities: q
+  };
 }
 
 // ---------------------------------------------------------------- register
@@ -529,6 +721,7 @@ function fieldHtml(f, v, locked) {
     if (!locked) h += '<button class="btn light sm" data-add="' + f.k + '">＋ Add row</button>';
     return h + '</div>';
   }
+  if (f.t === 'area') return '<label class="f" data-k="' + f.k + '" style="grid-column:1/-1">' + lab + '<textarea name="' + f.k + '" rows="6" style="font-family:Consolas,monospace"' + dis + '>' + esc(val) + '</textarea></label>';
   return '<label class="f" data-k="' + f.k + '"' + (f.wide ? ' style="grid-column:1/-1"' : '') + '>' + lab + '<input name="' + f.k + '" value="' + esc(val) + '"' + (f.t === 'num' ? ' inputmode="decimal"' : '') + dis + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + '>' + (f.hint && f.t === 'num' ? '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(f.hint) + '</div>' : '') + '</label>';
 }
 function formHtml(type, code, v, locked) {
@@ -607,7 +800,7 @@ function viewCalc(P, c, type) {
   const rebind = () => {
     const form = $('#form');
     form.oninput = (e) => {
-      if (['preset', 'system', 'support', 'braced', 'species', 'gshape', 'dtype'].includes(e.target.name)) return;
+      if (['preset', 'system', 'support', 'braced', 'species', 'gshape', 'dtype', 'section', 'mode', 'shape'].includes(e.target.name)) return;
       clearTimeout(t); t = setTimeout(calc, 250);
     };
     form.onchange = (e) => {
@@ -615,7 +808,7 @@ function viewCalc(P, c, type) {
       readForm(type, code, v);
       if (type === 'loads' && n === 'preset' && v.preset !== '') { v.qk = E.LIVE_PRESETS[+v.preset][{ ACI: 1, BS: 2, EC: 3 }[code]]; v.use = E.LIVE_PRESETS[+v.preset][0]; }
       if (type === 'loads' && n === 'qk') { v.preset = ''; v.use = 'entered'; }
-      if (['support', 'braced', 'preset', 'qk', 'species', 'gshape', 'dtype'].includes(n)) { form.innerHTML = formHtml(type, code, v, locked); }
+      if (['support', 'braced', 'preset', 'qk', 'species', 'gshape', 'dtype', 'section', 'mode', 'shape'].includes(n)) { form.innerHTML = formHtml(type, code, v, locked); }
       calc();
     };
     form.onclick = (e) => {
@@ -693,6 +886,16 @@ function infoFor(type, code) {
     drain: 'Roof runoff from the rainfall intensity and roof plan area, gutter capacity from Manning\'s formula, and downpipe size from the plumbing code table. Use the rainfall intensity required by the authority for roof drainage.',
     runoff: 'Peak runoff from the Rational method (Q = C i A) and the full-flow capacity of a pipe or open channel from Manning\'s formula, with velocity checks for silting and scour. Runoff coefficients: roofs 0.9, paving 0.85, gravel 0.5, bare earth 0.6, grass 0.3. Use the storm intensity for the time of concentration and return period the authority requires.',
     existing: 'Capacity of an existing reinforced concrete beam from what was found on site: the bars, the links, the measured concrete strength and any loss of bar section from corrosion. Compares the load on the beam now with its bending and shear capacity to the project code.',
+    steelbeam: 'Hot-rolled steel beam to AISC 360-16 (LRFD) with ASCE 7 load factors: bending with lateral-torsional buckling and flange local buckling, shear, and deflection. Section properties are worked out from the plate sizes, ignoring the root fillets, which is slightly conservative. Enter the unbraced length of the compression flange; a deck fixed to the top flange braces it fully.',
+    steelcol: 'Steel column or beam-column to AISC 360-16: flexural buckling about both axes, bending with the P-δ amplifier B1 (Cm taken as 1.0), and the H1-1 interaction. Sway (P-Δ) effects must be in the moment you enter from the frame analysis.',
+    connection: 'Bolts in shear with bearing and tear-out at the holes, or a fillet weld, to AISC 360-16 Chapter J. Enter the factored load the connection carries.',
+    levels: 'Height of collimation booking. Enter each staff reading on its own row: a backsight (BS), intermediate sight (IS) or foresight (FS). At a change point enter the foresight and the next backsight on the same row. GIRDER reduces the levels, does the arithmetic check and, if the run closes on a known level, checks the misclosure.',
+    earthworks: 'Grid method. Type the existing ground levels as rows of numbers, one grid row per line, with the same number of levels on every line. GIRDER takes off the topsoil strip, compares each grid square with the formation level and adds up the cut and fill; squares that are part cut and part fill are split. Bulking and shrinkage turn the volumes into loads to cart away or fill to import.',
+    setout: 'Bearing and distance from an instrument station to each point, with the angle to turn clockwise from the backsight. Enter coordinates as Easting and Northing in metres.',
+    bearing: 'Ultimate bearing capacity from the general bearing capacity equation (Vesic factors) with shape and depth factors, divided by a factor of safety. Use it to check the soil report or a trial pit result; settlement and the soil report govern the allowable pressure.',
+    formwork: 'Lateral pressure of fresh concrete on wall or column forms: ACI 347R-14 on ACI projects, CIRIA Report 108 on BS and Eurocode projects. Self-compacting concrete, or concrete pumped in from the base, is taken as full liquid head. Enter the tie spacing and the tie\'s safe working load to check the ties.',
+    props: 'Load on each prop while a slab is poured: wet concrete, formwork and the construction load, compared with the prop\'s safe working load at the height it is used.',
+    scaffold: 'Load at the foot of one standard in an internal bay from the working platforms, boards and the scaffold\'s own weight, with a check on the ground under the sole board.',
     defects: 'Record each defect found on site. GIRDER rates it Low, Medium, High or Urgent and gives the usual repair method. Concrete cracks are compared with the acceptable width for the exposure; blockwork cracks are put in the BRE Digest 251 damage categories. The repair methods are guidance: the engineer specifies the final repair.'
   }[type];
   return info('How this calculation works', esc(t) + '<br><br>Results are a calculation aid. Final designs must be signed off by a registered engineer.');
@@ -784,9 +987,9 @@ function printRegister(P, list) {
 // ---------------------------------------------------------------- code library
 function viewCodes() {
   const what = {
-    ACI: ['Area loads (ASCE 7 live loads)', 'Wind velocity pressure (ASCE 7-16)', 'Seismic base shear — equivalent lateral force (ASCE 7-16)', 'Roof uplift and straps (ASCE 7-16 allowable stress combinations)', 'Beams, one-way slabs, columns, pad footings, laps (ACI 318-19)', 'Reinforced block walls (TMS 402-16)', 'Timber roof members (NDS 2018)', 'Gutters and downpipes (IPC 2018)', 'Site runoff and drains, bar schedules, existing beam checks, condition surveys'],
-    BS: ['Area loads (BS 6399 live loads)', 'Beams, one-way slabs, columns, pad footings, laps (BS 8110-1)', 'Gutters, site runoff and drains, bar schedules, existing beam checks, condition surveys', 'Later phase: wind, seismic, block walls (BS 5628), timber (BS 5268), downpipes'],
-    EC: ['Area loads (EN 1991-1-1 live loads)', 'Beams, one-way slabs, columns, pad footings, laps (EN 1992-1-1)', 'Gutters, site runoff and drains, bar schedules, existing beam checks, condition surveys', 'Later phase: wind, seismic, block walls (Eurocode 6), timber (Eurocode 5), downpipes']
+    ACI: ['Area loads (ASCE 7 live loads)', 'Wind velocity pressure (ASCE 7-16)', 'Seismic base shear — equivalent lateral force (ASCE 7-16)', 'Roof uplift and straps (ASCE 7-16 allowable stress combinations)', 'Beams, one-way slabs, columns, pad footings, laps (ACI 318-19)', 'Reinforced block walls (TMS 402-16)', 'Timber roof members (NDS 2018)', 'Gutters and downpipes (IPC 2018)', 'Site runoff and drains, bar schedules, existing beam checks, condition surveys', 'Steel beams, columns, bolts and welds (AISC 360-16)', 'Formwork pressure (ACI 347R-14), props, scaffold (OSHA duty ratings)', 'Levelling, cut and fill, setting out, soil bearing capacity'],
+    BS: ['Area loads (BS 6399 live loads)', 'Beams, one-way slabs, columns, pad footings, laps (BS 8110-1)', 'Gutters, site runoff and drains, bar schedules, existing beam checks, condition surveys', 'Formwork pressure (CIRIA Report 108), props, scaffold (BS EN 12811-1 classes)', 'Levelling, cut and fill, setting out, soil bearing capacity', 'Later phase: wind, seismic, block walls (BS 5628), timber (BS 5268), steel (BS 5950), downpipes'],
+    EC: ['Area loads (EN 1991-1-1 live loads)', 'Beams, one-way slabs, columns, pad footings, laps (EN 1992-1-1)', 'Gutters, site runoff and drains, bar schedules, existing beam checks, condition surveys', 'Formwork pressure (CIRIA Report 108), props, scaffold (BS EN 12811-1 classes)', 'Levelling, cut and fill, setting out, soil bearing capacity', 'Later phase: wind, seismic, block walls (Eurocode 6), timber (Eurocode 5), steel (Eurocode 3), downpipes']
   };
   let h = '<h1>Code library</h1>' + info('About the codes', 'GIRDER uses the formulas of the editions named below. Where a code leaves a value to the national annex, the recommended value is used. Check the edition and any national requirements named in the contract — the Jamaica National Building Code adopts the International Building Code and the editions of ACI 318 and ASCE 7 it references, which can be older than the editions here.');
   h += '<div class="grid g2">';
@@ -883,6 +1086,23 @@ const MANUAL = `
 <p><b>Gutters and downpipes</b> takes the roof plan area and the rainfall intensity, then checks the gutter and the downpipes. Downpipe sizes use the plumbing code table on ACI 318 / ASCE 7 projects.</p>
 <p><b>Site runoff and drains</b> adds up the runoff from each surface in the catchment and checks a pipe or open channel for capacity, silting and scour.</p>
 </div></details>
+<details class="info"><summary>Steel</summary><div>
+<p>For projects on ACI 318 / ASCE 7, steel is designed to AISC 360-16. Pick a W-section from the list, or choose <b>Other I-section</b> and enter its plate sizes.</p>
+<p><b>Steel beam</b> checks bending, shear and deflection. Enter the unbraced length of the compression flange: blank uses the full span, and 0 means a deck holds the flange all along.</p>
+<p><b>Steel column</b> checks buckling and, if you enter a moment, the combined axial and bending check.</p>
+<p><b>Bolts and welds</b> checks a bolt group in shear with bearing at the holes, or a fillet weld, for the factored load.</p>
+</div></details>
+<details class="info"><summary>Site and earthworks</summary><div>
+<p><b>Levelling</b> reduces a level book. Put each reading on its own row in the BS, IS or FS column; at a change point put the foresight and the new backsight on the same row. Enter the closing benchmark's known level to check the misclosure.</p>
+<p><b>Cut and fill</b> takes a grid of existing ground levels, one grid row per line, and the formation level. It gives the topsoil, cut and fill volumes, and the surplus to cart away or fill to import after bulking and shrinkage.</p>
+<p><b>Setting out</b> gives the bearing, the angle to turn from the backsight and the distance from the instrument to each point.</p>
+<p><b>Soil bearing capacity</b> works out the bearing capacity from the soil strength in the site investigation. The soil report's allowable pressure governs the design.</p>
+</div></details>
+<details class="info"><summary>Temporary works</summary><div>
+<p><b>Formwork pressure</b> gives the design pressure of fresh concrete on wall and column forms and checks the ties. Self-compacting concrete, or concrete pumped in from the bottom, is designed for the full liquid head.</p>
+<p><b>Props under a pour</b> gives the load on each prop and checks it against the supplier's safe working load at the height used.</p>
+<p><b>Scaffold leg load</b> gives the load at the foot of a standard and checks the ground under the sole board. The scaffold supplier or designer remains responsible for ties and bracing.</p>
+</div></details>
 <details class="info"><summary>Assessment and repair</summary><div>
 <p><b>Existing beam check</b> works out what an existing beam can carry from what was found on site: the bars, the links, the concrete strength and any loss of bar section from corrosion. It compares that with the load on the beam now.</p>
 <p><b>Condition survey</b> logs each defect with its location, material, type, width and whether it is moving. GIRDER rates each one and gives the usual repair method. Urgent items need making safe and an engineer's assessment before other work.</p>
@@ -898,6 +1118,9 @@ const MANUAL = `
 <p>Each calculation moves through <b>Draft</b>, <b>Checked</b> and <b>Signed off</b>. Enter who checked it, and the registered engineer and registration number for sign-off. A signed-off calculation is locked; set it back to Draft to change it. A calculation that does not pass all checks cannot be signed off.</p>
 <p>The <b>Calculation register</b> lists every calculation in the project. Filter it, print it, or export it to a spreadsheet (CSV).</p>
 <p>GIRDER is a calculation aid. Final designs must be signed off by a registered engineer.</p>
+</div></details>
+<details class="info"><summary>Sending results to your other apps</summary><div>
+<p>On a project's overview, <b>Export summary</b> saves a file listing every current calculation with its result, status and sign-off, for PROMETHEUS. <b>Export quantities</b> saves a spreadsheet (CSV) of the reinforcement by bar size from the bar schedules and the earthworks volumes from cut and fill, for pricing in TALLYMARK.</p>
 </div></details>
 <details class="info"><summary>Backups and updates</summary><div>
 <p>Projects are kept on the device you use. Choose <b>Export backup</b> in Settings to save a backup file, and <b>Import backup</b> to restore one. In the Windows app you can choose a folder, for example inside Google Drive, for automatic dated backups.</p>
