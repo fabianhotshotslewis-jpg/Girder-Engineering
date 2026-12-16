@@ -769,6 +769,6 @@ function convertFc(fromCode, toCode, fc) {
   return toCode === 'BS' ? Math.round(cyl * 1.25) : r1(cyl);
 }
 
-const API = { CODES, selectCode, BARS, bar, run, ultimate, fmt, LIVE_PRESETS, LIVE_CLAUSE, SYSTEMS, EXPOSURE, convertFc, interaction, momentCapacityAt };
+const API = { _: { Result, fmt, num, bar, ultimate, flexure, coefficients, asMin, provideBars, beta1, fctm, r0, r1, r2, ES, RUN }, CODES, selectCode, BARS, bar, run, ultimate, fmt, LIVE_PRESETS, LIVE_CLAUSE, SYSTEMS, EXPOSURE, convertFc, interaction, momentCapacityAt };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.GE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

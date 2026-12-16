@@ -44,6 +44,8 @@ input:disabled,select:disabled{background:#E2E8F0;color:#334155}
 .fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px}
 .calc{display:grid;grid-template-columns:minmax(320px,430px) minmax(0,1fr);gap:16px;align-items:start}
 .calc>*{min-width:0}
+.calc.wide{grid-template-columns:minmax(0,1fr)}
+.calc.wide .res{position:static}
 .res{position:sticky;top:70px}
 .banner{padding:11px 14px;border-radius:10px;font-weight:700;color:#fff;margin-bottom:12px}
 .banner.ok{background:var(--ok)}.banner.bad{background:var(--bad)}.banner.info{background:var(--blue)}.banner.warn{background:var(--warn);color:#111}.banner.navy{background:var(--navy)}

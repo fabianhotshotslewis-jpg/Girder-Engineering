@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -51,8 +51,18 @@ const TYPES = {
   beam: { label: 'Beam', prefix: 'B', icon: '━' },
   slab: { label: 'Slab', prefix: 'S', icon: '▭' },
   column: { label: 'Column', prefix: 'C', icon: '┃' },
-  footing: { label: 'Pad footing', prefix: 'F', icon: '▟' }
+  footing: { label: 'Pad footing', prefix: 'F', icon: '▟' },
+  lap: { label: 'Laps and anchorage', prefix: 'LP', icon: '⇋' },
+  bbs: { label: 'Bar schedule', prefix: 'BBS', icon: '☰' },
+  masonry: { label: 'Block wall', prefix: 'M', icon: '▦', aciOnly: true },
+  timber: { label: 'Timber roof member', prefix: 'T', icon: '⟋', aciOnly: true },
+  uplift: { label: 'Roof uplift and straps', prefix: 'U', icon: '⇡', aciOnly: true },
+  drain: { label: 'Gutters and downpipes', prefix: 'D', icon: '⌄' },
+  runoff: { label: 'Site runoff and drains', prefix: 'R', icon: '≈' },
+  existing: { label: 'Existing beam check', prefix: 'X', icon: '⌕' },
+  defects: { label: 'Condition survey', prefix: 'CS', icon: '⚑' }
 };
+const COMPARABLE = ['beam', 'slab', 'column', 'footing', 'loads', 'lap', 'existing'];
 const STATUS = ['Draft', 'Checked', 'Signed off', 'Superseded'];
 const statusPill = (s) => '<span class="pill ' + ({ Draft: '', Checked: 'blue', 'Signed off': 'ok', Superseded: 'warn' }[s] || '') + '">' + esc(s) + '</span>';
 const resultPill = (ok) => ok ? '<span class="pill ok">PASS</span>' : '<span class="pill bad">DOES NOT PASS</span>';
@@ -199,6 +209,142 @@ function fields(type, code) {
     { k: 'R', label: 'R (blank = from system)', t: 'num', def: '' },
     { k: 'storeys', label: 'Storeys (top to bottom is fine)', t: 'list', cols: [['name', 'Level'], ['z', 'Height m'], ['w', 'Weight kN']], def: [{ name: 'Roof', z: 6.6, w: '' }, { name: 'First floor', z: 3.3, w: '' }] }
   ];
+  if (type === 'lap') return [
+    { k: 'name', label: 'Where it applies', t: 'text', def: 'Beam bottom bars', wide: true },
+    { h: 'Bar' },
+    { k: 'bar', label: 'Bar size', t: 'sel', opts: barOpts(), def: barDef('16') },
+    { k: 'position', label: 'Position', t: 'sel', opts: [['bottom', 'Bottom or vertical bars'], ['top', 'Top bars (deep pour below)']], def: 'bottom' },
+    { k: 'lapped', label: 'Bars lapped at one place', t: 'sel', opts: [['more', 'More than half'], ['half', 'Half or fewer']], def: 'more' },
+    { k: 'coating', label: 'Coating', t: 'sel', opts: [['none', 'Plain (uncoated)'], ['epoxy', 'Epoxy-coated']], def: 'none', show: () => code === 'ACI' },
+    { k: 'spacing', label: 'Cover and spacing', t: 'sel', opts: [['normal', 'Cover and clear spacing at least one bar diameter, with links'], ['tight', 'Tighter than that']], def: 'normal', show: () => code === 'ACI' },
+    ...mat
+  ];
+  if (type === 'bbs') return [
+    { k: 'name', label: 'Schedule name', t: 'text', def: 'Block A — ground floor beams', wide: true },
+    { k: 'waste', label: 'Allowance for laps and waste', unit: '%', t: 'num', def: 5 },
+    { h: 'Bars' },
+    { k: 'rows', label: 'Schedule (dimensions in mm)', t: 'list', wideList: true, cols: [['member', 'Member'], ['mark', 'Mark'], ['size', 'Size', barOpts()], ['nMem', 'No. of members'], ['nPer', 'Bars in each'], ['shape', 'Shape', E.SHAPES], ['A', 'A'], ['B', 'B'], ['C', 'C']],
+      def: [{ member: 'Beam B1', mark: '01', size: barDef('16'), nMem: 1, nPer: 3, shape: 'straight', A: 6000, B: '', C: '' }, { member: 'Beam B1', mark: '02', size: barDef('10'), nMem: 1, nPer: 30, shape: 'link', A: 170, B: 390, C: '' }] }
+  ];
+  if (type === 'masonry') return [
+    { k: 'name', label: 'Wall', t: 'text', def: 'Classroom wall, grid A', wide: true },
+    { h: 'Wall' },
+    { k: 'H', label: 'Height between supports', unit: 'm', t: 'num', def: 3 },
+    { k: 't', label: 'Block thickness', t: 'sel', opts: [['100', '100 mm (4 in)'], ['150', '150 mm (6 in)'], ['200', '200 mm (8 in)']], def: '150' },
+    { k: 'tfs', label: 'Face shell thickness', unit: 'mm', t: 'num', def: 32 },
+    { k: 'fm', label: 'Masonry strength f\'m', unit: 'MPa', t: 'num', def: 10.3, hint: '10.3 MPa = 1500 psi' },
+    { k: 'sw', label: 'Wall weight', unit: 'kPa', t: 'num', def: 2.2, hint: 'Per m² of wall face' },
+    { h: 'Reinforcement (vertical bars in grouted cells)' },
+    { k: 'bar', label: 'Bar size', t: 'sel', opts: barOpts(), def: barDef('12') },
+    { k: 's', label: 'Bar spacing', unit: 'mm', t: 'num', def: 600 },
+    { k: 'fy', label: 'Bar yield strength', t: 'sel', opts: [['420', '420 MPa (Grade 60)'], ['280', '280 MPa (Grade 40)']], def: '420' },
+    { h: 'Loads' },
+    { k: 'w', label: 'Wind pressure on the wall', unit: 'kPa', t: 'num', def: 1.5, hint: 'Strength level, from the wind calculation' },
+    { k: 'PD', label: 'Dead load on top of wall', unit: 'kN/m', t: 'num', def: 5 },
+    { k: 'PL', label: 'Roof live load on top', unit: 'kN/m', t: 'num', def: 2 },
+    { k: 'e', label: 'Eccentricity of the top load', unit: 'mm', t: 'num', def: 0 }
+  ];
+  if (type === 'timber') {
+    const cu = (v) => v.species === 'custom';
+    return [
+      { k: 'name', label: 'Member', t: 'text', def: 'Rafter R1', wide: true },
+      { h: 'Timber' },
+      { k: 'species', label: 'Size and grade', t: 'sel', opts: E.TIMBER.map((x) => [x[0], x[1]]), def: 'SYP2x8' },
+      { k: 'b', label: 'Breadth', unit: 'mm', t: 'num', def: 38, show: cu },
+      { k: 'd', label: 'Depth', unit: 'mm', t: 'num', def: 184, show: cu },
+      { k: 'Fb', label: 'Bending Fb', unit: 'MPa', t: 'num', def: '', show: cu },
+      { k: 'Fv', label: 'Shear Fv', unit: 'MPa', t: 'num', def: '', show: cu },
+      { k: 'E', label: 'Modulus E', unit: 'MPa', t: 'num', def: '', show: cu },
+      { k: 'Emin', label: 'Emin', unit: 'MPa', t: 'num', def: '', show: cu },
+      { h: 'Layout' },
+      { k: 'L', label: 'Span', unit: 'm', t: 'num', def: 3.6 },
+      { k: 'spacing', label: 'Spacing', unit: 'm', t: 'num', def: 0.6 },
+      { k: 'repetitive', label: 'Three or more members side by side', t: 'sel', opts: [['yes', 'Yes'], ['no', 'No']], def: 'yes' },
+      { k: 'lu', label: 'Unbraced length of bottom edge', unit: 'm', t: 'num', def: '', hint: 'Ceiling joists, bridging or purlin spacing' },
+      { k: 'ceiling', label: 'Ceiling fixed to it', t: 'sel', opts: [['no', 'No ceiling (L/180)'], ['yes', 'Ceiling (L/240)']], def: 'no' },
+      { h: 'Loads (service level, kPa)' },
+      { k: 'D', label: 'Dead load (sheeting, purlins)', unit: 'kPa', t: 'num', def: 0.3 },
+      { k: 'Lr', label: 'Roof live load', unit: 'kPa', t: 'num', def: 0.96 },
+      { k: 'Wup', label: 'Wind uplift pressure', unit: 'kPa', t: 'num', def: '', hint: 'Net uplift, from the wind calculation' },
+      { k: 'Wdown', label: 'Wind downward pressure', unit: 'kPa', t: 'num', def: '' }
+    ];
+  }
+  if (type === 'uplift') return [
+    { k: 'name', label: 'Connection', t: 'text', def: 'Rafter to ring beam', wide: true },
+    { h: 'Wind and dead load' },
+    { k: 'Wup', label: 'Wind uplift on the roof', unit: 'kPa', t: 'num', def: '', hint: 'From the wind calculation (strength level)' },
+    { k: 'Woh', label: 'Wind uplift on the overhang', unit: 'kPa', t: 'num', def: '', hint: 'Blank = same as the roof' },
+    { k: 'D', label: 'Roof dead load', unit: 'kPa', t: 'num', def: 0.3 },
+    { h: 'Roof layout' },
+    { k: 'spacing', label: 'Rafter / truss spacing', unit: 'm', t: 'num', def: 0.6 },
+    { k: 'span', label: 'Rafter / truss span', unit: 'm', t: 'num', def: 6 },
+    { k: 'overhang', label: 'Eaves overhang', unit: 'm', t: 'num', def: 0.6 },
+    { h: 'Strap' },
+    { k: 'cap', label: 'Allowable uplift per strap', unit: 'kN', t: 'num', def: '', hint: 'From the manufacturer, for wind' },
+    { k: 'per', label: 'Straps at each connection', t: 'num', def: 1 }
+  ];
+  if (type === 'drain') return [
+    { k: 'name', label: 'Roof', t: 'text', def: 'Block A roof — front slope', wide: true },
+    { h: 'Rain and roof' },
+    { k: 'area', label: 'Roof plan area draining to the gutter', unit: 'm²', t: 'num', def: 200 },
+    { k: 'i', label: 'Design rainfall intensity', unit: 'mm/h', t: 'num', def: '', hint: 'From local rainfall data' },
+    { k: 'ndp', label: 'Number of downpipes', t: 'num', def: 2 },
+    { h: 'Gutter' },
+    { k: 'gshape', label: 'Shape', t: 'sel', opts: [['box', 'Box / square'], ['half', 'Half-round']], def: 'box' },
+    { k: 'gw', label: 'Width', unit: 'mm', t: 'num', def: 150 },
+    { k: 'gd', label: 'Depth', unit: 'mm', t: 'num', def: 100, show: (v) => v.gshape !== 'half' },
+    { k: 'free', label: 'Freeboard', unit: 'mm', t: 'num', def: 25 },
+    { k: 'fall', label: 'Fall: 1 in', t: 'num', def: 200 },
+    { k: 'n', label: 'Manning n', t: 'num', def: 0.011, hint: 'Metal 0.011, PVC 0.010' },
+    { k: 'outlet', label: 'Outlet position', t: 'sel', opts: [['end', 'At one end of each run'], ['centre', 'In the middle of each run']], def: 'end' },
+    { h: 'Downpipe', show: () => code === 'ACI' },
+    { k: 'dp', label: 'Downpipe diameter', t: 'sel', opts: E.IPC_LEADERS.map((x) => [String(x[0]), x[1]]), def: '100', show: () => code === 'ACI' }
+  ];
+  if (type === 'runoff') return [
+    { k: 'name', label: 'Catchment', t: 'text', def: 'School compound — north drain', wide: true },
+    { h: 'Rain and catchment' },
+    { k: 'i', label: 'Design rainfall intensity', unit: 'mm/h', t: 'num', def: '', hint: 'For the storm duration and return period' },
+    { k: 'areas', label: 'Areas draining to the drain', t: 'list', cols: [['name', 'Surface'], ['A', 'Area m²'], ['C', 'Runoff C']], def: [{ name: 'Roofs', A: '', C: 0.9 }, { name: 'Paved yard', A: '', C: 0.85 }, { name: 'Grass', A: '', C: 0.3 }] },
+    { h: 'Drain' },
+    { k: 'dtype', label: 'Drain type', t: 'sel', opts: [['channel', 'Open channel (rectangular)'], ['pipe', 'Pipe']], def: 'channel' },
+    { k: 'D', label: 'Pipe diameter', unit: 'mm', t: 'num', def: 300, show: (v) => v.dtype === 'pipe' },
+    { k: 'W', label: 'Channel width', unit: 'mm', t: 'num', def: 450, show: (v) => v.dtype !== 'pipe' },
+    { k: 'H', label: 'Channel depth', unit: 'mm', t: 'num', def: 450, show: (v) => v.dtype !== 'pipe' },
+    { k: 'free', label: 'Freeboard', unit: 'mm', t: 'num', def: 75, show: (v) => v.dtype !== 'pipe' },
+    { k: 'slope', label: 'Slope', unit: '%', t: 'num', def: 0.5 },
+    { k: 'n', label: 'Manning n', t: 'num', def: 0.013, hint: 'Concrete 0.013, PVC 0.010, earth 0.025' },
+    { k: 'lining', label: 'Lining', t: 'sel', opts: [['concrete', 'Concrete or pipe'], ['earth', 'Unlined earth']], def: 'concrete' }
+  ];
+  if (type === 'existing') return [
+    { k: 'name', label: 'Beam', t: 'text', def: 'Existing beam B2, Block B', wide: true },
+    { h: 'Span and section (as measured)' },
+    { k: 'L', label: 'Span', unit: 'm', t: 'num', def: 5 },
+    { k: 'support', label: 'Support condition', t: 'sel', opts: [['ss', 'Simply supported'], ['cant', 'Cantilever'], ['user', 'From analysis (enter moment and shear)']], def: 'ss' },
+    { k: 'b', label: 'Width b', unit: 'mm', t: 'num', def: 230 },
+    { k: 'h', label: 'Overall depth h', unit: 'mm', t: 'num', def: 450 },
+    { k: 'cover', label: 'Cover to links (measured)', unit: 'mm', t: 'num', def: 40 },
+    { h: 'Loads (characteristic)' },
+    { k: 'gk', label: 'Dead line load', unit: 'kN/m', t: 'num', def: 10, hint: 'Self-weight is added for you' },
+    { k: 'qk', label: 'Live line load', unit: 'kN/m', t: 'num', def: 5 },
+    { k: 'Msag', label: 'Design moment', unit: 'kNm', t: 'num', def: 0, show: user },
+    { k: 'V', label: 'Design shear', unit: 'kN', t: 'num', def: 0, show: user },
+    ...mat,
+    { k: 'fyv', label: 'Link yield strength', t: 'sel', opts: C.fyGrades.map(([v, l]) => [String(v), l]), def: String(C.fyvDefault) },
+    { h: 'Bars found' },
+    { k: 'nB', label: 'Number of tension bars', t: 'num', def: 3 },
+    { k: 'bar', label: 'Tension bar size', t: 'sel', opts: barOpts(), def: barDef('16') },
+    { k: 'link', label: 'Link size', t: 'sel', opts: barOpts(), def: barDef('10') },
+    { k: 'legs', label: 'Link legs', t: 'sel', opts: [['2', '2 legs'], ['3', '3 legs'], ['4', '4 legs']], def: '2' },
+    { k: 'sv', label: 'Link spacing', unit: 'mm', t: 'num', def: 200 },
+    { k: 'loss', label: 'Loss of bar section from corrosion', unit: '%', t: 'num', def: 0 }
+  ];
+  if (type === 'defects') return [
+    { k: 'name', label: 'Survey', t: 'text', def: 'Condition survey — Block A', wide: true },
+    { k: 'exposure', label: 'Exposure of the concrete', t: 'sel', opts: E.DEFECT_EXPOSURE[code].map((x) => [x[0], x[1] + ' (' + x[2] + ' mm)']), def: 'humid' },
+    { h: 'Defects' },
+    { k: 'rows', label: 'Defects found', t: 'list', wideList: true, cols: [['location', 'Location'], ['material', 'Material', [['concrete', 'Concrete'], ['masonry', 'Blockwork']]], ['defect', 'Defect', E.DEFECTS], ['width', 'Width / depth mm'], ['active', 'Moving?', [['unknown', 'Not known'], ['no', 'No'], ['yes', 'Yes']]]],
+      def: [{ location: '', material: 'concrete', defect: 'crack', width: '', active: 'unknown' }] }
+  ];
   return [];
 }
 const flat = (fs) => fs.filter((f) => f.k);
@@ -322,11 +468,11 @@ function viewProject(P) {
     '<div class="lock">' + (P.codeLocked ? '🔒 Locked' : 'Locks when the first calculation is saved') + '</div></div>' +
     info('Why one code per project', 'Each code sets its load factors and its strength factors to work together. Taking loads from one code and member strengths from another can give a design that looks right but is not safe. GIRDER keeps every calculation in a project on the same code. To see how another code would treat the same element, open the calculation and use Compare — those results are for information only.') + '</div>';
   h += '<h3>New calculation</h3><div class="grid g2">';
-  const groups = [['Loads', ['loads', 'wind', 'seismic']], ['Reinforced concrete', ['beam', 'slab', 'column', 'footing']]];
+  const groups = [['Loads', ['loads', 'wind', 'seismic', 'uplift']], ['Reinforced concrete', ['beam', 'slab', 'column', 'footing']], ['Reinforcement', ['lap', 'bbs']], ['Masonry and roofs', ['masonry', 'timber']], ['Drainage', ['drain', 'runoff']], ['Assessment and repair', ['existing', 'defects']]];
   for (const [g, ts] of groups) {
     h += '<div class="card"><h2>' + g + '</h2><div class="row">';
     for (const t of ts) {
-      const avail = !((t === 'wind' && !C.wind) || (t === 'seismic' && !C.seismic));
+      const avail = !((t === 'wind' && !C.wind) || (t === 'seismic' && !C.seismic) || (TYPES[t].aciOnly && P.code !== 'ACI'));
       h += avail ? '<a class="btn sec" href="#/p/' + P.id + '/new/' + t + '">' + TYPES[t].icon + ' ' + TYPES[t].label + '</a>' : '<span class="btn light" title="Not in this version for ' + esc(C.short) + '">' + TYPES[t].label + ' — later phase</span>';
     }
     h += '</div></div>';
@@ -370,12 +516,16 @@ function fieldHtml(f, v, locked) {
   if (f.t === 'sel') return '<label class="f" data-k="' + f.k + '">' + lab + '<select name="' + f.k + '"' + dis + '>' + f.opts.map(([o, l]) => '<option value="' + esc(o) + '"' + (String(val) === String(o) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
   if (f.t === 'list') {
     const rows = (val || []);
-    const three = f.cols.length === 3;
+    const gc = 'grid-template-columns:' + f.cols.map((c, j) => j === 0 ? 'minmax(110px,2fr)' : c[2] ? 'minmax(90px,1.3fr)' : 'minmax(58px,1fr)').join(' ') + ' 34px';
     let h = '<div class="f" data-k="' + f.k + '" style="grid-column:1/-1;margin-bottom:10px">' + lab.replace('<span>', '<span style="display:block;font-size:12.5px;font-weight:700;color:#334155;margin-bottom:4px">');
-    h += '<div class="list-row' + (three ? ' three' : '') + ' muted" style="font-weight:700">' + f.cols.map((c) => '<div>' + esc(c[1]) + '</div>').join('') + '<div></div></div>';
+    h += '<div style="overflow-x:auto"><div style="min-width:' + (f.wideList ? f.cols.length * 78 + 40 : 0) + 'px">';
+    h += '<div class="list-row muted" style="font-weight:700;' + gc + '">' + f.cols.map((c) => '<div>' + esc(c[1]) + '</div>').join('') + '<div></div></div>';
     rows.forEach((r, i) => {
-      h += '<div class="list-row' + (three ? ' three' : '') + '">' + f.cols.map((c, j) => '<input data-list="' + f.k + '" data-i="' + i + '" data-c="' + c[0] + '" value="' + esc(r[c[0]]) + '"' + (j > 0 ? ' inputmode="decimal"' : '') + dis + '>').join('') + (locked ? '<div></div>' : '<button class="x" data-del="' + f.k + '" data-i="' + i + '" title="Remove">✕</button>') + '</div>';
+      h += '<div class="list-row" style="' + gc + '">' + f.cols.map((c, j) => c[2]
+        ? '<select data-list="' + f.k + '" data-i="' + i + '" data-c="' + c[0] + '"' + dis + '>' + c[2].map(([o, l]) => '<option value="' + esc(o) + '"' + (String(r[c[0]]) === String(o) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>'
+        : '<input data-list="' + f.k + '" data-i="' + i + '" data-c="' + c[0] + '" value="' + esc(r[c[0]]) + '"' + (j > 0 && !['mark', 'location'].includes(c[0]) ? ' inputmode="decimal"' : '') + dis + '>').join('') + (locked ? '<div></div>' : '<button class="x" data-del="' + f.k + '" data-i="' + i + '" title="Remove">✕</button>') + '</div>';
     });
+    h += '</div></div>';
     if (!locked) h += '<button class="btn light sm" data-add="' + f.k + '">＋ Add row</button>';
     return h + '</div>';
   }
@@ -446,9 +596,10 @@ function viewCalc(P, c, type) {
   let h = '<div class="row" style="justify-content:space-between"><div><div class="muted"><a href="#/p/' + P.id + '">' + esc(P.name) + '</a> › ' + esc(TYPES[type].label) + '</div><h1 style="margin:2px 0 4px">' + esc(title) + '</h1>' +
     '<span class="pill navy">' + esc(C.short) + '</span> ' + (c ? statusPill(c.status) : '') + '</div><div class="row">' +
     (locked ? '' : '<button class="btn" id="sv">' + (isNew ? 'Save to register' : 'Save changes') + '</button>') +
-    (c ? '<button class="btn sec" id="pr">Print calc sheet</button>' + (['beam', 'slab', 'column', 'footing', 'loads'].includes(type) ? '<a class="btn light" href="#/p/' + P.id + '/c/' + c.id + '/compare">Compare codes</a>' : '') + '<button class="btn light" id="dup">Duplicate</button>' : '') + '</div></div>';
+    (c ? '<button class="btn sec" id="pr">Print calc sheet</button>' + (COMPARABLE.includes(type) ? '<a class="btn light" href="#/p/' + P.id + '/c/' + c.id + '/compare">Compare codes</a>' : '') + (type === 'bbs' ? '<button class="btn light" id="bcsv">Export schedule CSV</button>' : '') + '<button class="btn light" id="dup">Duplicate</button>' : '') + '</div></div>';
   if (locked) h += '<div class="banner ' + (c.status === 'Superseded' ? 'warn' : 'ok') + '" style="margin-top:12px">' + (c.status === 'Superseded' ? 'Superseded — kept for the record. Duplicate it to make a current calculation.' : 'Signed off by ' + esc(c.signedBy || '') + ' — inputs are locked. Set the status back to Draft to change it.') + '</div>';
-  h += '<div style="height:12px"></div><div class="calc"><div><div class="card" id="form">' + formHtml(type, code, v, locked) + '</div>' + infoFor(type, code) + (c ? signoffHtml(c) : '') + '</div><div class="res" id="res"></div></div>';
+  const wide = fields(type, code).some((f) => f.wideList);
+  h += '<div style="height:12px"></div><div class="calc' + (wide ? ' wide' : '') + '"><div><div class="card" id="form">' + formHtml(type, code, v, locked) + '</div>' + infoFor(type, code) + (c ? signoffHtml(c) : '') + '</div><div class="res" id="res"></div></div>';
   shell('home', h);
   let R;
   const calc = () => { if (!locked) readForm(type, code, v); R = E.run(type, code, normalise(type, code, v)); $('#res').innerHTML = resultHtml(R, P); };
@@ -456,7 +607,7 @@ function viewCalc(P, c, type) {
   const rebind = () => {
     const form = $('#form');
     form.oninput = (e) => {
-      if (e.target.name === 'preset' || e.target.name === 'system' || e.target.name === 'support' || e.target.name === 'braced') return;
+      if (['preset', 'system', 'support', 'braced', 'species', 'gshape', 'dtype'].includes(e.target.name)) return;
       clearTimeout(t); t = setTimeout(calc, 250);
     };
     form.onchange = (e) => {
@@ -464,12 +615,12 @@ function viewCalc(P, c, type) {
       readForm(type, code, v);
       if (type === 'loads' && n === 'preset' && v.preset !== '') { v.qk = E.LIVE_PRESETS[+v.preset][{ ACI: 1, BS: 2, EC: 3 }[code]]; v.use = E.LIVE_PRESETS[+v.preset][0]; }
       if (type === 'loads' && n === 'qk') { v.preset = ''; v.use = 'entered'; }
-      if (['support', 'braced', 'preset', 'qk'].includes(n)) { form.innerHTML = formHtml(type, code, v, locked); }
+      if (['support', 'braced', 'preset', 'qk', 'species', 'gshape', 'dtype'].includes(n)) { form.innerHTML = formHtml(type, code, v, locked); }
       calc();
     };
     form.onclick = (e) => {
       const a = e.target.dataset.add, d = e.target.dataset.del;
-      if (a) { readForm(type, code, v); const f = flat(fields(type, code)).find((x) => x.k === a); const row = {}; f.cols.forEach((cc) => { row[cc[0]] = ''; }); (v[a] = v[a] || []).push(row); form.innerHTML = formHtml(type, code, v, locked); calc(); }
+      if (a) { readForm(type, code, v); const f = flat(fields(type, code)).find((x) => x.k === a); const prev = (v[a] || [])[(v[a] || []).length - 1] || {}; const row = {}; f.cols.forEach((cc) => { row[cc[0]] = cc[2] ? (prev[cc[0]] || cc[2][0][0]) : (['member', 'size', 'shape', 'material'].includes(cc[0]) ? (prev[cc[0]] || '') : ['nMem', 'nPer'].includes(cc[0]) ? (prev[cc[0]] || 1) : ''); }); (v[a] = v[a] || []).push(row); form.innerHTML = formHtml(type, code, v, locked); calc(); }
       if (d) { readForm(type, code, v); v[d].splice(+e.target.dataset.i, 1); form.innerHTML = formHtml(type, code, v, locked); calc(); }
     };
   };
@@ -508,6 +659,15 @@ function viewCalc(P, c, type) {
       P.calcs.push(n); save(); toast('Duplicated as ' + n.ref); go('#/p/' + P.id + '/c/' + n.id);
     };
     bindSignoff(P, c);
+    if ($('#bcsv')) $('#bcsv').onclick = () => {
+      const rows = [['Member', 'Bar mark', 'Size', 'No. of members', 'Bars in each', 'Total no.', 'Shape', 'A', 'B', 'C', 'Cutting length mm', 'Total length m', 'Weight kg']];
+      for (const r of (v.rows || [])) {
+        if (!(parseFloat(r.A) > 0)) continue;
+        const B = E.bar(r.size), n = Math.round(parseFloat(r.nMem) || 1) * Math.round(parseFloat(r.nPer) || 1), L = E.cutLength(r, B);
+        rows.push([r.member, r.mark, B.label, r.nMem, r.nPer, n, (E.SHAPES.find((x) => x[0] === r.shape) || E.SHAPES[0])[1], r.A, r.B, r.C, Math.round(L), (n * L / 1000).toFixed(2), (n * L / 1000 * B.a * 0.00785).toFixed(1)]);
+      }
+      download((v.name || 'Bar schedule').replace(/[^\w\- ]+/g, '') + '.csv', rows.map((r) => r.map((x) => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv');
+    };
   }
 }
 function normalise(type, code, v) {
@@ -524,7 +684,16 @@ function infoFor(type, code) {
     footing: 'Concentric pad footing under one column. The size comes from the allowable bearing pressure with the footing and soil weight included; the reinforcement and shear checks use the design ground pressure without self-weight, which causes no bending. Leave the size blank to size a square footing automatically.',
     loads: 'Build up the dead load of a floor or roof from its layers and pick the live load for its use. The live-load list shows values from the loading code that goes with the project code. Check the values against the contract specification.',
     wind: 'ASCE 7-16 velocity pressure with the pressure coefficients you enter. Take the basic wind speed from the wind map the code adopts for the site, and GCp from the ASCE 7 figures for the building shape, zone and element area.',
-    seismic: 'ASCE 7-16 equivalent lateral force method for regular buildings. Take SDS and SD1 from the site hazard data the code adopts. Enter each level with its height above the base and its seismic weight.'
+    seismic: 'ASCE 7-16 equivalent lateral force method for regular buildings. Take SDS and SD1 from the site hazard data the code adopts. Enter each level with its height above the base and its seismic weight.',
+    lap: 'Tension anchorage (development) length and lap length for straight deformed bars, to the project code. Top bars are those with a deep pour of concrete below them, which bond less well.',
+    bbs: 'List each bar mark with its size, how many members it is in, how many bars in each member, its shape and its dimensions in mm. GIRDER works out the cutting length, the total length and the weight, and totals the steel by bar size. Export the schedule to a spreadsheet, or send the tonnage to pricing.',
+    masonry: 'Reinforced concrete block wall spanning vertically between floor and ring beam, under wind (out-of-plane) and the load on top. Strength design to TMS 402-16 with the slender-wall P-delta moment. The cracked section is used for all deflections, which is conservative. Bars are taken as central in grouted cells.',
+    timber: 'Simply supported rafter or purlin to the NDS (allowable stress design) with ASCE 7 load combinations. Wind uplift puts the bottom edge in compression, so enter how far apart the bottom edge is held. The tabulated Southern Pine values already include the size factor; check them against the grade stamp on the timber supplied.',
+    uplift: 'Net uplift at each rafter or truss support from 0.6 × dead load + 0.6 × wind (ASCE 7 allowable stress combination), compared with the strap manufacturer\'s allowable load for wind. Take the uplift pressure from the wind calculation for the roof zone the connection is in; edges and corners have higher uplift.',
+    drain: 'Roof runoff from the rainfall intensity and roof plan area, gutter capacity from Manning\'s formula, and downpipe size from the plumbing code table. Use the rainfall intensity required by the authority for roof drainage.',
+    runoff: 'Peak runoff from the Rational method (Q = C i A) and the full-flow capacity of a pipe or open channel from Manning\'s formula, with velocity checks for silting and scour. Runoff coefficients: roofs 0.9, paving 0.85, gravel 0.5, bare earth 0.6, grass 0.3. Use the storm intensity for the time of concentration and return period the authority requires.',
+    existing: 'Capacity of an existing reinforced concrete beam from what was found on site: the bars, the links, the measured concrete strength and any loss of bar section from corrosion. Compares the load on the beam now with its bending and shear capacity to the project code.',
+    defects: 'Record each defect found on site. GIRDER rates it Low, Medium, High or Urgent and gives the usual repair method. Concrete cracks are compared with the acceptable width for the exposure; blockwork cracks are put in the BRE Digest 251 damage categories. The repair methods are guidance: the engineer specifies the final repair.'
   }[type];
   return info('How this calculation works', esc(t) + '<br><br>Results are a calculation aid. Final designs must be signed off by a registered engineer.');
 }
@@ -563,7 +732,7 @@ function viewCompare(P, c) {
     const v = Object.assign({}, c.inputs);
     if (v.fc !== undefined) v.fc = String(E.convertFc(c.code, k, parseFloat(v.fc)));
     if (c.type === 'loads' && v.preset !== '' && v.preset != null) v.qk = E.LIVE_PRESETS[+v.preset][{ ACI: 1, BS: 2, EC: 3 }[k]];
-    if (k === 'EC' && (v.support === 'end' || v.support === 'int')) { runs[k] = null; h += '<tr><td><b>' + esc(E.CODES[k].short) + '</b></td><td>—</td><td><span class="pill">Not run</span></td><td colspan="2">Eurocode 2 has no moment coefficient table, so continuous spans need moments from analysis.</td></tr>'; continue; }
+    if (k === 'EC' && c.type !== 'existing' && (v.support === 'end' || v.support === 'int')) { runs[k] = null; h += '<tr><td><b>' + esc(E.CODES[k].short) + '</b></td><td>—</td><td><span class="pill">Not run</span></td><td colspan="2">Eurocode 2 has no moment coefficient table, so continuous spans need moments from analysis.</td></tr>'; continue; }
     const R = E.run(c.type, k, normalise(c.type, k, v)); runs[k] = R;
     const fails = R.checks.filter((x) => !x.ok).map((x) => x.label);
     h += '<tr' + (k === c.code ? ' style="background:#E0E7FF"' : '') + '><td><b>' + esc(E.CODES[k].short) + '</b>' + (k === c.code ? '<div><span class="pill navy" style="margin-top:4px">Project code</span></div>' : '') + '</td><td>' + (v.fc ? esc(v.fc) + ' MPa ' + esc(E.CODES[k].concrete) : '—') + '</td><td>' + resultPill(R.ok) + '</td><td>' + R.summary.map(esc).join('<br>') + '</td><td>' + (fails.length ? fails.map(esc).join('<br>') : (R.warns.length && !R.checks.length ? esc(R.warns[0]) : '—')) + '</td></tr>';
@@ -579,7 +748,10 @@ function inputsTable(type, code, v) {
     if (!f.k || f.k === 'name' || (f.show && !f.show(v))) continue;
     let val = v[f.k];
     if (f.t === 'sel') { const o = f.opts.find((x) => String(x[0]) === String(val)); val = o ? o[1] : val; }
-    if (f.t === 'list') { val = (val || []).filter((r) => Object.values(r).some((x) => x !== '' && x != null)).map((r) => f.cols.map((cc) => r[cc[0]]).join(' — ')).join('; '); }
+    if (f.t === 'list') {
+      if (f.wideList) continue;
+      val = (val || []).filter((r) => Object.values(r).some((x) => x !== '' && x != null)).map((r) => f.cols.map((cc) => { const o = cc[2] && cc[2].find((x) => String(x[0]) === String(r[cc[0]])); return o ? o[1] : r[cc[0]]; }).join(' — ')).join('; ');
+    }
     if (val === '' || val == null) continue;
     h += '<tr><td>' + esc(f.label) + (f.unit ? ' (' + esc(f.unit) + ')' : '') + '</td><td>' + esc(val) + '</td></tr>';
   }
@@ -612,9 +784,9 @@ function printRegister(P, list) {
 // ---------------------------------------------------------------- code library
 function viewCodes() {
   const what = {
-    ACI: ['Area loads (ASCE 7 live loads)', 'Wind velocity pressure (ASCE 7-16)', 'Seismic base shear — equivalent lateral force (ASCE 7-16)', 'Beams, one-way slabs, columns, pad footings (ACI 318-19)'],
-    BS: ['Area loads (BS 6399 live loads)', 'Beams, one-way slabs, columns, pad footings (BS 8110-1)', 'Wind and seismic: later phase'],
-    EC: ['Area loads (EN 1991-1-1 live loads)', 'Beams, one-way slabs, columns, pad footings (EN 1992-1-1)', 'Wind and seismic: later phase']
+    ACI: ['Area loads (ASCE 7 live loads)', 'Wind velocity pressure (ASCE 7-16)', 'Seismic base shear — equivalent lateral force (ASCE 7-16)', 'Roof uplift and straps (ASCE 7-16 allowable stress combinations)', 'Beams, one-way slabs, columns, pad footings, laps (ACI 318-19)', 'Reinforced block walls (TMS 402-16)', 'Timber roof members (NDS 2018)', 'Gutters and downpipes (IPC 2018)', 'Site runoff and drains, bar schedules, existing beam checks, condition surveys'],
+    BS: ['Area loads (BS 6399 live loads)', 'Beams, one-way slabs, columns, pad footings, laps (BS 8110-1)', 'Gutters, site runoff and drains, bar schedules, existing beam checks, condition surveys', 'Later phase: wind, seismic, block walls (BS 5628), timber (BS 5268), downpipes'],
+    EC: ['Area loads (EN 1991-1-1 live loads)', 'Beams, one-way slabs, columns, pad footings, laps (EN 1992-1-1)', 'Gutters, site runoff and drains, bar schedules, existing beam checks, condition surveys', 'Later phase: wind, seismic, block walls (Eurocode 6), timber (Eurocode 5), downpipes']
   };
   let h = '<h1>Code library</h1>' + info('About the codes', 'GIRDER uses the formulas of the editions named below. Where a code leaves a value to the national annex, the recommended value is used. Check the edition and any national requirements named in the contract — the Jamaica National Building Code adopts the International Building Code and the editions of ACI 318 and ASCE 7 it references, which can be older than the editions here.');
   h += '<div class="grid g2">';
@@ -693,14 +865,34 @@ const MANUAL = `
 <p>GIRDER checks bearing pressure, bending each way, beam shear and punching shear.</p>
 </div></details>
 <details class="info"><summary>Wind and seismic</summary><div>
-<p>These are available for projects on ACI 318 / ASCE 7. For wind, enter the basic wind speed from the code's wind map for the site and the external pressure coefficients (GCp) for each zone. For seismic, enter SDS and SD1 for the site, choose the lateral system and list each level with its height and weight.</p>
+<p>Wind and seismic calculations are available for projects on ACI 318 / ASCE 7. For wind, enter the basic wind speed from the code's wind map for the site and the external pressure coefficients (GCp) for each zone. For seismic, enter SDS and SD1 for the site, choose the lateral system and list each level with its height and weight.</p>
+</div></details>
+<details class="info"><summary>Laps, anchorage and bar schedules</summary><div>
+<p><b>Laps and anchorage</b> gives the tension anchorage length and lap length for a bar size to the project code. Choose whether the bars are top bars and whether more than half the bars are lapped at the same place.</p>
+<p><b>Bar schedule</b> lists the bars for a member or a whole block. For each bar mark enter the member, the size, the number of members, the bars in each member, the shape and the dimensions A, B and C in mm. Closed links take A and B as the outside sizes. GIRDER totals the weight by bar size, adds the allowance you set for laps and waste, and exports the schedule to a spreadsheet (CSV).</p>
+</div></details>
+<details class="info"><summary>Block walls</summary><div>
+<p>For projects on ACI 318 / ASCE 7. Enter the wall height between supports, the block, the vertical bars in grouted cells, the wind pressure on the wall from the wind calculation and the load on top. GIRDER checks bending with the P-delta effect, the axial stress and the deflection under service wind.</p>
+<p>Design concrete lintels with the <b>Beam</b> calculation.</p>
+</div></details>
+<details class="info"><summary>Timber roofs, uplift and straps</summary><div>
+<p>For projects on ACI 318 / ASCE 7. <b>Timber roof member</b> checks a rafter or purlin for roof live load and for wind in both directions. Pick a Southern Pine size, or choose <b>Other</b> and enter the size and design values for the timber supplied. Under uplift the bottom edge of the member is in compression, so enter how far apart it is held by ceiling joists, bridging or purlins.</p>
+<p><b>Roof uplift and straps</b> works out the net uplift at each rafter or truss support and how many straps are needed. Enter the uplift pressure from the wind calculation, the roof layout and the strap's allowable load from the manufacturer. The uplift has to be carried all the way down to the foundation.</p>
+</div></details>
+<details class="info"><summary>Drainage</summary><div>
+<p><b>Gutters and downpipes</b> takes the roof plan area and the rainfall intensity, then checks the gutter and the downpipes. Downpipe sizes use the plumbing code table on ACI 318 / ASCE 7 projects.</p>
+<p><b>Site runoff and drains</b> adds up the runoff from each surface in the catchment and checks a pipe or open channel for capacity, silting and scour.</p>
+</div></details>
+<details class="info"><summary>Assessment and repair</summary><div>
+<p><b>Existing beam check</b> works out what an existing beam can carry from what was found on site: the bars, the links, the concrete strength and any loss of bar section from corrosion. It compares that with the load on the beam now.</p>
+<p><b>Condition survey</b> logs each defect with its location, material, type, width and whether it is moving. GIRDER rates each one and gives the usual repair method. Urgent items need making safe and an engineer's assessment before other work.</p>
 </div></details>
 <details class="info"><summary>Results, checks and printing</summary><div>
 <p>Every result shows the formula used, the value and the clause of the code. Green rows pass and red rows do not; a note under a red row says what to change.</p>
 <p>Choose <b>Print calc sheet</b> to print the calculation with the project details, inputs, steps and sign-off block. Use your printer's <b>Save as PDF</b> option to keep a PDF copy.</p>
 </div></details>
 <details class="info"><summary>Compare codes</summary><div>
-<p>From a saved beam, slab, column, footing or area load calculation, choose <b>Compare codes</b> to run the same element through the other codes. The comparison is for information only. It is not saved and it is not the design.</p>
+<p>From a saved beam, slab, column, footing, area load, lap or existing beam calculation, choose <b>Compare codes</b> to run the same element through the other codes. The comparison is for information only. It is not saved and it is not the design.</p>
 </div></details>
 <details class="info"><summary>Sign-off and the register</summary><div>
 <p>Each calculation moves through <b>Draft</b>, <b>Checked</b> and <b>Signed off</b>. Enter who checked it, and the registered engineer and registration number for sign-off. A signed-off calculation is locked; set it back to Draft to change it. A calculation that does not pass all checks cannot be signed off.</p>

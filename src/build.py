@@ -3,6 +3,6 @@
 import os
 here = os.path.dirname(os.path.abspath(__file__))
 r = lambda n: open(os.path.join(here, n), encoding='utf-8').read()
-html = r('index.template.html').replace('/*STYLE*/', r('style.css')).replace('/*ENGINE*/', r('engine.js')).replace('/*UI*/', r('ui.js'))
+html = r('index.template.html').replace('/*STYLE*/', r('style.css')).replace('/*ENGINE*/', r('engine.js') + '\n' + r('engine2.js')).replace('/*UI*/', r('ui.js'))
 open(os.path.join(here, '..', 'index.html'), 'w', encoding='utf-8').write(html)
 print('index.html built,', len(html), 'bytes')
