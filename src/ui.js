@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1256,7 +1256,7 @@ const MANUAL = `
 <p>Open <b>Calculator</b> in the top bar from anywhere in GIRDER. Its tabs are:</p>
 <ul><li><b>Calculator</b>: a scientific calculator. Use the keys or type, for example <i>0.85*27.6*230*450/1000</i>, and press Enter or =. It has sin, cos and tan in degrees (or radians with RAD), square root, powers (^), π, % and <b>ans</b> for the last answer. Tap a line in History to use it again.</li>
 <li><b>Units</b>: choose what you are converting (length, width, thickness, depth, height, diameter, span, spacing, cover, area, volume, weight, force, pressure and stress, moment, line load, unit weight, flow, speed or temperature), type the value and pick the unit to convert <b>From</b> and <b>To</b>. For <b>Area</b> and <b>Volume</b>, choose <b>Work it out from sizes</b> and type the length, width and (for volume) the thickness or depth, each in its own unit, then pick the unit for the answer; choose <b>I already have the area</b> to convert an area you know. <b>⇅ Swap</b> turns it round. <b>Show it in the other units</b> lists the same value in every other unit.</li>
-<li><b>Rebar</b>: area and weight of a bar size, totals for a number of bars, steel area at a spacing, and the bars or spacing needed for a steel area.</li>
+<li><b>Rebar</b>: choose what the steel is going into — beam, lintel, ring beam, column, slab, pad footing, strip footing or block wall — and enter its sizes, cover and bars (number or spacing, sizes and links). GIRDER lists every bar mark with the number of bars, cutting length (with L-ends, bent-up ends, hooks and laps), total length and weight, totals the steel by bar size with the number of stock bars to order, and gives the concrete volume. <b>Add to a project's bar schedule</b> puts the bars into a bar schedule in a project.</li>
 <li><b>Concrete</b>: volume of slabs, beams, footings, round columns and stair flights with a waste allowance, and an approximate cement, sand and stone estimate for site-mixed concrete.</li>
 <li><b>Blocks</b>: wall area after openings, blocks per m², blocks to order, and approximate mortar and core-fill grout.</li>
 <li><b>Roof &amp; slopes</b>: rise, rafter length, roof plan and sheeting areas from the span and pitch, and a converter between degrees, %, 1 in N and rise in 12, with the fall over a distance.</li>

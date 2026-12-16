@@ -1812,7 +1812,7 @@ Object.assign(GE, { WSHAPES, BOLTS, BOLT_GRADES, DUTY, steelSection: section });
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -3067,7 +3067,7 @@ const MANUAL = `
 <p>Open <b>Calculator</b> in the top bar from anywhere in GIRDER. Its tabs are:</p>
 <ul><li><b>Calculator</b>: a scientific calculator. Use the keys or type, for example <i>0.85*27.6*230*450/1000</i>, and press Enter or =. It has sin, cos and tan in degrees (or radians with RAD), square root, powers (^), π, % and <b>ans</b> for the last answer. Tap a line in History to use it again.</li>
 <li><b>Units</b>: choose what you are converting (length, width, thickness, depth, height, diameter, span, spacing, cover, area, volume, weight, force, pressure and stress, moment, line load, unit weight, flow, speed or temperature), type the value and pick the unit to convert <b>From</b> and <b>To</b>. For <b>Area</b> and <b>Volume</b>, choose <b>Work it out from sizes</b> and type the length, width and (for volume) the thickness or depth, each in its own unit, then pick the unit for the answer; choose <b>I already have the area</b> to convert an area you know. <b>⇅ Swap</b> turns it round. <b>Show it in the other units</b> lists the same value in every other unit.</li>
-<li><b>Rebar</b>: area and weight of a bar size, totals for a number of bars, steel area at a spacing, and the bars or spacing needed for a steel area.</li>
+<li><b>Rebar</b>: choose what the steel is going into — beam, lintel, ring beam, column, slab, pad footing, strip footing or block wall — and enter its sizes, cover and bars (number or spacing, sizes and links). GIRDER lists every bar mark with the number of bars, cutting length (with L-ends, bent-up ends, hooks and laps), total length and weight, totals the steel by bar size with the number of stock bars to order, and gives the concrete volume. <b>Add to a project's bar schedule</b> puts the bars into a bar schedule in a project.</li>
 <li><b>Concrete</b>: volume of slabs, beams, footings, round columns and stair flights with a waste allowance, and an approximate cement, sand and stone estimate for site-mixed concrete.</li>
 <li><b>Blocks</b>: wall area after openings, blocks per m², blocks to order, and approximate mortar and core-fill grout.</li>
 <li><b>Roof &amp; slopes</b>: rise, rafter length, roof plan and sheeting areas from the span and pitch, and a converter between degrees, %, 1 in N and rise in 12, with the fall over a distance.</li>
@@ -3279,31 +3279,139 @@ function calcUnits() {
   paint();
 }
 
-// --- rebar
+// --- rebar take-off by member
+const MEMBERS = {
+  beam: ['Beam', 'beam'], lintel: ['Lintel', 'beam'], ring: ['Ring beam / bond beam', 'beam'], column: ['Column', 'column'],
+  slab: ['Slab', 'slab'], pad: ['Pad footing', 'pad'], strip: ['Strip footing', 'strip'], wall: ['Block wall', 'wall']
+};
+const MDEF = {
+  beam: { L: 5, b: 230, h: 450, cover: 40, n: 1, nb: 3, bb: '16', nt: 2, tb: '12', lk: '10', s: 150, ends: 'bend' },
+  lintel: { L: 1.5, b: 150, h: 200, cover: 25, n: 1, nb: 2, bb: '12', nt: 2, tb: '10', lk: '10', s: 200, ends: 'bend' },
+  ring: { L: 40, b: 150, h: 200, cover: 25, n: 1, nb: 2, bb: '12', nt: 2, tb: '12', lk: '10', s: 200, ends: 'none' },
+  column: { H: 3, b: 300, h: 300, cover: 40, n: 1, nm: 4, mb: '16', lk: '10', s: 150, lap: 'yes', foot: 300 },
+  slab: { Lx: 4, Ly: 6, t: 150, cover: 25, n: 1, xb: '12', xs: 200, yb: '10', ys: 250, top: 'edge', tb: '10', ts: 200 },
+  pad: { B: 1.5, Lp: 1.5, t: 450, cover: 75, n: 1, xb: '16', xs: 200, yb: '16', ys: 200, ends: 'bend' },
+  strip: { L: 20, W: 0.6, t: 300, cover: 75, n: 1, nl: 4, lb: '12', cb: '10', cs: 300 },
+  wall: { L: 10, H: 3, n: 1, vb: '12', vs: 600, extra: 4, lap: 'yes', bond: 1, bb: '12', nbb: 2 }
+};
 function calcRebar() {
   cunbind();
-  const st = calcState().rb || {}, sys = st.sys || DB.settings.bars || 'metric';
-  const bars = E.BARS[sys === 'imperial' ? 'imperial' : 'metric'];
-  $('#cbody').innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start"><div class="card">' +
-    csel('rsys', 'Bar sizes', [['metric', 'Metric'], ['imperial', 'Imperial (#)']], sys) +
-    '<h3>Bars</h3><div class="fg">' + csel('rbar', 'Bar size', bars.map((b) => [b.id, b.label]), st.bar || bars[2].id) + cnum('rn', 'Number of bars', st.n ?? 4, '') + cnum('rlen', 'Length of each bar', st.len ?? 6, 'm') + '</div>' +
-    '<h3>Or bars at a spacing</h3><div class="fg">' + cnum('rs', 'Spacing', st.s ?? 200, 'mm c/c') + cnum('rw', 'Width covered', st.w ?? 1, 'm') + '</div>' +
-    '<h3>Area needed</h3><div class="fg">' + cnum('rreq', 'Steel area needed', st.req ?? '', 'mm²') + '</div>' +
+  const S0 = calcState(), sys = (S0.rb2 && S0.rb2.sys) || DB.settings.bars || 'metric';
+  const mem = (S0.rb2 && MEMBERS[S0.rb2.mem]) ? S0.rb2.mem : 'beam';
+  const v = Object.assign({}, MDEF[mem], ((S0.rb2 || {}).vals || {})[mem] || {});
+  const bars = E.BARS[sys === 'imperial' ? 'imperial' : 'metric'], BO = bars.map((b) => [b.id, b.label]);
+  const fixBar = (id, def) => (bars.find((b) => b.id === String(id)) ? id : (sys === 'imperial' ? ({ '10': '#3', '12': '#4', '16': '#5', '20': '#6', '25': '#8' }[def] || '#4') : def));
+  const bs = (id, label, k, def) => csel(id, label, BO, fixBar(v[k], def));
+  const num = (id, label, k, unit) => cnum(id, label, v[k], unit);
+  const type = MEMBERS[mem][1];
+  let f = '';
+  if (type === 'beam') f = '<h3>Size</h3><div class="fg">' + num('mL', mem === 'ring' ? 'Total length round the building' : 'Length (overall, including bearings)', 'L', 'm') + num('mb', 'Width', 'b', 'mm') + num('mh', 'Depth', 'h', 'mm') + num('mc', 'Cover', 'cover', 'mm') + num('mn', 'How many the same', 'n', '') + '</div>' +
+    '<h3>Main bars</h3><div class="fg">' + num('mnb', 'Bottom bars', 'nb', 'no.') + bs('mbb', 'Bottom bar size', 'bb', '16') + num('mnt', 'Top bars', 'nt', 'no.') + bs('mtb', 'Top bar size', 'tb', '12') +
+    csel('mends', 'Bar ends', [['bend', 'Bent down / up into the support (L-ends)'], ['none', 'Straight']], v.ends) + '</div>' +
+    '<h3>Links (stirrups)</h3><div class="fg">' + bs('mlk', 'Link size', 'lk', '10') + num('ms', 'Link spacing', 's', 'mm') + '</div>';
+  else if (type === 'column') f = '<h3>Size</h3><div class="fg">' + num('mH', 'Height (floor to floor)', 'H', 'm') + num('mb', 'Width', 'b', 'mm') + num('mh', 'Depth', 'h', 'mm') + num('mc', 'Cover', 'cover', 'mm') + num('mn', 'How many the same', 'n', '') + '</div>' +
+    '<h3>Main bars</h3><div class="fg">' + num('mnm', 'Number of bars', 'nm', 'no.') + bs('mmb', 'Bar size', 'mb', '16') + csel('mlap', 'Lap at the top for the next storey', [['yes', 'Yes'], ['no', 'No (top storey)']], v.lap) + num('mfoot', 'Bend at the foot into the footing', 'foot', 'mm') + '</div>' +
+    '<h3>Links</h3><div class="fg">' + bs('mlk', 'Link size', 'lk', '10') + num('ms', 'Link spacing', 's', 'mm') + '</div>';
+  else if (type === 'slab') f = '<h3>Size</h3><div class="fg">' + num('mLx', 'Short span (between supports)', 'Lx', 'm') + num('mLy', 'Long span', 'Ly', 'm') + num('mt', 'Thickness', 't', 'mm') + num('mc', 'Cover', 'cover', 'mm') + num('mn', 'How many panels the same', 'n', '') + '</div>' +
+    '<h3>Bottom bars</h3><div class="fg">' + bs('mxb', 'Main bars (across the short span)', 'xb', '12') + num('mxs', 'Spacing', 'xs', 'mm') + bs('myb', 'Distribution bars (the other way)', 'yb', '10') + num('mys', 'Spacing', 'ys', 'mm') + '</div>' +
+    '<h3>Top bars</h3><div class="fg">' + csel('mtop', 'Top steel', [['edge', 'Over the supports all round (¼ of the span out)'], ['full', 'Full top mesh'], ['none', 'None']], v.top) + bs('mtb', 'Top bar size', 'tb', '10') + num('mts', 'Spacing', 'ts', 'mm') + '</div>';
+  else if (type === 'pad') f = '<h3>Size</h3><div class="fg">' + num('mB', 'Width', 'B', 'm') + num('mLp', 'Length', 'Lp', 'm') + num('mt', 'Thickness', 't', 'mm') + num('mc', 'Cover', 'cover', 'mm') + num('mn', 'How many the same', 'n', '') + '</div>' +
+    '<h3>Bars (bottom mat)</h3><div class="fg">' + bs('mxb', 'Bars across the width', 'xb', '16') + num('mxs', 'Spacing', 'xs', 'mm') + bs('myb', 'Bars along the length', 'yb', '16') + num('mys', 'Spacing', 'ys', 'mm') + csel('mends', 'Bar ends', [['bend', 'Bent up at both ends'], ['none', 'Straight']], v.ends) + '</div>';
+  else if (type === 'strip') f = '<h3>Size</h3><div class="fg">' + num('mL', 'Total length', 'L', 'm') + num('mW', 'Width', 'W', 'm') + num('mt', 'Thickness', 't', 'mm') + num('mc', 'Cover', 'cover', 'mm') + '</div>' +
+    '<h3>Bars</h3><div class="fg">' + num('mnl', 'Bars along the length', 'nl', 'no.') + bs('mlb', 'Size', 'lb', '12') + bs('mcb', 'Cross bars', 'cb', '10') + num('mcs', 'Cross bar spacing', 'cs', 'mm') + '</div>';
+  else f = '<h3>Size</h3><div class="fg">' + num('mL', 'Wall length', 'L', 'm') + num('mH', 'Wall height', 'H', 'm') + num('mn', 'How many walls the same', 'n', '') + '</div>' +
+    '<h3>Vertical bars (in grouted cores)</h3><div class="fg">' + bs('mvb', 'Bar size', 'vb', '12') + num('mvs', 'Spacing', 'vs', 'mm') + num('mextra', 'Extra bars at corners, ends and openings', 'extra', 'no.') + csel('mlap', 'Lap onto starter bars', [['yes', 'Yes'], ['no', 'No']], v.lap) + '</div>' +
+    '<h3>Horizontal bond beams</h3><div class="fg">' + num('mbond', 'Bond beams up the wall', 'bond', 'no.') + num('mnbb', 'Bars in each', 'nbb', 'no.') + bs('mbb', 'Bar size', 'bb', '12') + '</div>';
+  $('#cbody').innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,440px) minmax(0,1fr);align-items:start"><div class="card">' +
+    '<div class="fg">' + csel('rmem', 'What is the steel going into?', Object.entries(MEMBERS).map(([k, x]) => [k, x[0]]), mem) + csel('rsys', 'Bar sizes', [['metric', 'Metric (mm)'], ['imperial', 'Imperial (#)']], sys) + '</div>' + f +
+    '<h3>Allowances</h3><div class="fg">' + cnum('rstock', 'Stock bar length', (S0.rb2 || {}).stock ?? 12, 'm') + cnum('rlap', 'Lap length', (S0.rb2 || {}).lapd ?? 50, '× bar dia') + cnum('rwaste', 'Waste', (S0.rb2 || {}).waste ?? 5, '%') + '</div>' +
+    info('How the lengths are worked out', 'Bars are measured inside the cover. L-ends and bent-up ends add 12 × the bar diameter each end. Links are closed loops with two hooks of 10 × the bar diameter (at least 75 mm). Bars longer than the stock length get laps at the lap length you set. Column bars add a lap at the top for the next storey and a bend at the foot. The figures are for ordering and estimating; the engineer\'s drawings and bending schedule govern.') +
     '</div><div id="rout"></div></div>';
+  const g = (id) => { const el = $('#' + id); return el ? el.value : undefined; };
   const paint = () => {
-    const S = calcState(); S.rb = { sys: $('#rsys').value, bar: $('#rbar').value, n: $('#rn').value, len: $('#rlen').value, s: $('#rs').value, w: $('#rw').value, req: $('#rreq').value }; calcSave(S);
-    const B = E.bar($('#rbar').value), n = vnum('rn'), L = vnum('rlen'), s = vnum('rs'), w = vnum('rw'), req = vnum('rreq');
-    const kgm = B.a * 0.00785;
-    let o = '<div class="card"><h2>' + esc(B.label) + ' bar</h2><div class="ctiles">' + ctile('Area of one bar', nice(B.a, 4) + ' mm²') + ctile('Weight', nice(kgm, 4) + ' kg/m', nice(kgm / 1.48816, 4) + ' lb/ft') + ctile('Diameter', nice(B.d, 3) + ' mm') + '</div>';
-    if (isFinite(n)) o += '<h3>' + nice(n) + ' bars</h3><div class="ctiles">' + ctile('Total area', nice(n * B.a, 5) + ' mm²') + (isFinite(L) ? ctile('Total length', nice(n * L, 5) + ' m') + ctile('Total weight', nice(n * L * kgm, 5) + ' kg', nice(n * L * kgm / 1000, 4) + ' tonnes') : '') + '</div>';
-    if (isFinite(s) && s > 0) { const per = 1000 * B.a / s; o += '<h3>At ' + nice(s) + ' mm spacing</h3><div class="ctiles">' + ctile('Steel area', nice(per, 5) + ' mm²/m') + (isFinite(w) ? ctile('Bars across ' + nice(w) + ' m', nice(Math.floor(w * 1000 / s) + 1) + ' bars') : '') + ctile('Weight', nice(kgm * 1000 / s, 4) + ' kg/m²', 'one layer, one direction') + '</div>'; }
-    if (isFinite(req) && req > 0) {
-      o += '<h3>For ' + nice(req) + ' mm² needed</h3><table><tr><th>Bar</th><th>Number of bars</th><th>Or spacing for this area per metre</th></tr>' + bars.map((b) => '<tr><td>' + esc(b.label) + '</td><td>' + Math.ceil(req / b.a) + ' (' + nice(Math.ceil(req / b.a) * b.a, 5) + ' mm²)</td><td>' + (Math.floor(1000 * b.a / req / 25) * 25 >= 75 ? Math.floor(1000 * b.a / req / 25) * 25 + ' mm c/c' : '—') + '</td></tr>').join('') + '</table>';
+    const S = calcState(); S.rb2 = S.rb2 || {}; S.rb2.mem = mem; S.rb2.sys = g('rsys'); S.rb2.stock = g('rstock'); S.rb2.lapd = g('rlap'); S.rb2.waste = g('rwaste');
+    const keys = Object.keys(MDEF[mem]); const vals = {};
+    document.querySelectorAll('#cbody [id^="m"]').forEach((el) => { const k = { mL: 'L', mb: 'b', mh: 'h', mc: 'cover', mn: 'n', mnb: 'nb', mbb: 'bb', mnt: 'nt', mtb: 'tb', mends: 'ends', mlk: 'lk', ms: 's', mH: 'H', mnm: 'nm', mmb: 'mb', mlap: 'lap', mfoot: 'foot', mLx: 'Lx', mLy: 'Ly', mt: 't', mxb: 'xb', mxs: 'xs', myb: 'yb', mys: 'ys', mtop: 'top', mts: 'ts', mB: 'B', mLp: 'Lp', mW: 'W', mnl: 'nl', mlb: 'lb', mcb: 'cb', mcs: 'cs', mvb: 'vb', mvs: 'vs', mextra: 'extra', mbond: 'bond', mnbb: 'nbb' }[el.id]; if (k && keys.includes(k)) vals[k] = el.value; });
+    S.rb2.vals = Object.assign(S.rb2.vals || {}, { [mem]: vals }); calcSave(S);
+    const N = (id) => vnum(id);
+    const stock = (N('rstock') || 12) * 1000, lapF = N('rlap') || 50, waste = N('rwaste') || 0;
+    const rows = [], warn = [];
+    // add a bar line: length in mm of one bar before laps
+    const add = (mark, desc, id, count, len, shape) => {
+      const B = E.bar(id); if (!(count > 0) || !(len > 0)) return;
+      let L = len; const laps = L > stock ? Math.ceil((L - stock) / (stock - lapF * B.d)) : 0; L += laps * lapF * B.d;
+      rows.push({ mark, desc, B, count: Math.round(count), len: L, laps, shape });
+    };
+    const spc = (val, label) => { if (val > 0 && val < 50) warn.push(label + ' spacing of ' + nice(val) + ' mm is too close to build — check the number (spacings are usually 100–300 mm).'); return val; };
+    const n = Math.max(1, Math.round(N('mn') || 1));
+    let conc = 0;
+    if (type === 'beam') {
+      const L = N('mL') * 1000, b = N('mb'), h = N('mh'), c = N('mc'), s = spc(N('ms'), 'Link');
+      const end = (id) => g('mends') === 'bend' ? 2 * 12 * E.bar(id).d : 0;
+      add('01', 'Bottom bars', g('mbb'), N('mnb') * n, L - 2 * c + end(g('mbb')), g('mends') === 'bend' ? 'L-ends' : 'straight');
+      add('02', 'Top bars', g('mtb'), N('mnt') * n, L - 2 * c + end(g('mtb')), g('mends') === 'bend' ? 'L-ends' : 'straight');
+      const LK = E.bar(g('mlk'));
+      if (s > 0) add('03', 'Links ' + nice(b - 2 * c) + ' × ' + nice(h - 2 * c) + ' mm @ ' + nice(s), g('mlk'), (Math.floor((L - 2 * c) / s) + 1) * n, 2 * ((b - 2 * c) + (h - 2 * c)) + 2 * Math.max(10 * LK.d, 75), 'closed link');
+      conc = L / 1000 * b / 1000 * h / 1000 * n;
+    } else if (type === 'column') {
+      const H = N('mH') * 1000, b = N('mb'), h = N('mh'), c = N('mc'), s = spc(N('ms'), 'Link'), MB = E.bar(g('mmb'));
+      add('01', 'Main bars', g('mmb'), N('mnm') * n, H + (g('mlap') === 'yes' ? lapF * MB.d : 0) + (N('mfoot') || 0), (N('mfoot') ? 'L at foot' : 'straight'));
+      const LK = E.bar(g('mlk'));
+      if (s > 0) add('02', 'Links ' + nice(b - 2 * c) + ' × ' + nice(h - 2 * c) + ' mm @ ' + nice(s), g('mlk'), (Math.floor(H / s) + 1) * n, 2 * ((b - 2 * c) + (h - 2 * c)) + 2 * Math.max(10 * LK.d, 75), 'closed link');
+      conc = H / 1000 * b / 1000 * h / 1000 * n;
+    } else if (type === 'slab') {
+      const Lx = N('mLx') * 1000, Ly = N('mLy') * 1000, c = N('mc'), t = N('mt');
+      const xs = spc(N('mxs'), 'Main bar'), ys = spc(N('mys'), 'Distribution bar');
+      if (xs > 0) add('01', 'Bottom main bars, across the short span @ ' + nice(xs), g('mxb'), (Math.floor((Ly - 2 * c) / xs) + 1) * n, Lx - 2 * c, 'straight');
+      if (ys > 0) add('02', 'Bottom distribution bars @ ' + nice(ys), g('myb'), (Math.floor((Lx - 2 * c) / ys) + 1) * n, Ly - 2 * c, 'straight');
+      const top = g('mtop'), ts = spc(N('mts'), 'Top bar');
+      if (top === 'full' && ts > 0) { add('03', 'Top bars, short way @ ' + nice(ts), g('mtb'), (Math.floor((Ly - 2 * c) / ts) + 1) * n, Lx - 2 * c, 'straight'); add('04', 'Top bars, long way @ ' + nice(ts), g('mtb'), (Math.floor((Lx - 2 * c) / ts) + 1) * n, Ly - 2 * c, 'straight'); }
+      if (top === 'edge' && ts > 0) {
+        const TB = E.bar(g('mtb')), ext = Lx / 4, hk = 2 * 12 * TB.d;
+        add('03', 'Top bars over long edges (¼ span out) @ ' + nice(ts), g('mtb'), 2 * (Math.floor((Ly - 2 * c) / ts) + 1) * n, ext + 300 + hk, 'L-end');
+        add('04', 'Top bars over short edges (¼ span out) @ ' + nice(ts), g('mtb'), 2 * (Math.floor((Lx - 2 * c) / ts) + 1) * n, ext + 300 + hk, 'L-end');
+      }
+      conc = Lx / 1000 * Ly / 1000 * t / 1000 * n;
+    } else if (type === 'pad') {
+      const B = N('mB') * 1000, Lp = N('mLp') * 1000, t = N('mt'), c = N('mc');
+      const xs = spc(N('mxs'), 'Bar'), ys = spc(N('mys'), 'Bar'), up = g('mends') === 'bend' ? 2 * (t - 2 * c) : 0;
+      if (xs > 0) add('01', 'Bars across the width @ ' + nice(xs), g('mxb'), (Math.floor((Lp - 2 * c) / xs) + 1) * n, B - 2 * c + up, up ? 'U (bent up)' : 'straight');
+      if (ys > 0) add('02', 'Bars along the length @ ' + nice(ys), g('myb'), (Math.floor((B - 2 * c) / ys) + 1) * n, Lp - 2 * c + up, up ? 'U (bent up)' : 'straight');
+      conc = B / 1000 * Lp / 1000 * t / 1000 * n;
+    } else if (type === 'strip') {
+      const L = N('mL') * 1000, W = N('mW') * 1000, t = N('mt'), c = N('mc'), cs = spc(N('mcs'), 'Cross bar');
+      add('01', 'Bars along the footing', g('mlb'), N('mnl'), L - 2 * c, 'straight');
+      if (cs > 0) add('02', 'Cross bars @ ' + nice(cs), g('mcb'), Math.floor((L - 2 * c) / cs) + 1, W - 2 * c, 'straight');
+      conc = L / 1000 * W / 1000 * t / 1000;
+    } else {
+      const L = N('mL') * 1000, H = N('mH') * 1000, vs = spc(N('mvs'), 'Vertical bar'), VB = E.bar(g('mvb'));
+      if (vs > 0) add('01', 'Vertical bars @ ' + nice(vs) + ' plus extras', g('mvb'), ((Math.floor(L / vs) + 1) + (N('mextra') || 0)) * n, H + (g('mlap') === 'yes' ? lapF * VB.d : 0), 'straight');
+      add('02', 'Bond beam bars', g('mbb'), (N('mbond') || 0) * (N('mnbb') || 0) * n, L, 'straight');
     }
-    $('#rout').innerHTML = o + '</div>';
+    if (!rows.length) { $('#rout').innerHTML = '<div class="card muted">Enter the sizes and bars.</div>'; return; }
+    const by = {}; let tot = 0;
+    rows.forEach((r) => { r.tl = r.count * r.len / 1000; r.kg = r.tl * r.B.a * 0.00785; tot += r.kg; by[r.B.label] = (by[r.B.label] || 0) + r.kg; });
+    const tw = tot * (1 + waste / 100);
+    const stockN = (lbl) => { const B = bars.concat(E.BARS.metric, E.BARS.imperial).find((x) => x.label === lbl); return Math.ceil(by[lbl] * (1 + waste / 100) / (B.a * 0.00785 * stock / 1000)); };
+    $('#rout').innerHTML = (warn.length ? '<div class="banner warn">' + warn.map(esc).join('<br>') + '</div>' : '') +
+      '<div class="card"><h2>' + esc(MEMBERS[mem][0]) + (n > 1 ? ' × ' + n : '') + '</h2><div class="ctiles">' + ctile('Total steel', nice(tw, 5) + ' kg', nice(tw / 1000, 4) + ' tonnes, with ' + nice(waste) + '% waste') + Object.keys(by).map((k) => ctile(k, nice(by[k] * (1 + waste / 100), 4) + ' kg', '≈ ' + stockN(k) + ' stock bars of ' + nice(stock / 1000) + ' m')).join('') + (conc ? ctile('Concrete', nice(conc, 4) + ' m³', nice(conc / 0.764554857984, 3) + ' yd³') : '') + '</div>' +
+      '<div style="overflow-x:auto"><table><tr><th>Mark</th><th>Bars</th><th>Size</th><th>No.</th><th>Cut length</th><th>Total length</th><th>Weight</th></tr>' +
+      rows.map((r) => '<tr><td><b>' + r.mark + '</b></td><td>' + esc(r.desc) + '<div class="muted" style="font-size:12px">' + esc(r.shape) + (r.laps ? ' · includes ' + r.laps + ' lap' + (r.laps > 1 ? 's' : '') : '') + '</div></td><td>' + esc(r.B.label) + '</td><td>' + nice(r.count) + '</td><td class="v">' + nice(Math.round(r.len)) + ' mm</td><td>' + nice(r.tl, 4) + ' m</td><td class="v">' + nice(r.kg, 4) + ' kg</td></tr>').join('') + '</table></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn" id="rtoproj">Add to a project\'s bar schedule</button><button class="btn light" id="rcopy">Copy</button></div></div>';
+    $('#rcopy').onclick = () => { const t = MEMBERS[mem][0] + (n > 1 ? ' × ' + n : '') + '\n' + rows.map((r) => r.mark + ' ' + r.desc + ': ' + r.count + ' × ' + r.B.label + ' @ ' + Math.round(r.len) + ' mm = ' + nice(r.kg, 4) + ' kg').join('\n') + '\nTotal ' + nice(tw, 5) + ' kg incl. ' + waste + '% waste'; try { navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { toast('Could not copy'); } };
+    $('#rtoproj').onclick = () => pickProjectThen((P) => {
+      const label = MEMBERS[mem][0] + (n > 1 ? ' × ' + n : '');
+      let c = P.calcs.find((x) => x.type === 'bbs' && x.status === 'Draft' && x.fromCalc);
+      const now = new Date().toISOString();
+      if (!c) { P.seq = P.seq || {}; P.seq.BBS = (P.seq.BBS || 0) + 1; c = { id: uid(), type: 'bbs', code: P.code, ref: 'BBS-' + String(P.seq.BBS).padStart(3, '0'), status: 'Draft', created: now, preparedBy: DB.settings.name, preparedRole: DB.settings.role, fromCalc: true, name: 'Steel from the calculator', inputs: { name: 'Steel from the calculator', waste: String(waste), rows: [] } }; P.calcs.push(c); P.codeLocked = true; }
+      rows.forEach((r) => c.inputs.rows.push({ member: label, mark: r.mark, size: r.B.id, nMem: 1, nPer: r.count, shape: 'custom', A: Math.round(r.len), B: '', C: '' }));
+      const R = E.run('bbs', c.code, c.inputs); c.ok = R.ok; c.summary = R.summary; c.updated = now; P.updated = now; save();
+      toast('Added to ' + c.ref + ' in ' + P.name); go('#/p/' + P.id + '/c/' + c.id);
+    }, 'bbs');
   };
-  $('#rsys').onchange = () => { const S = calcState(); S.rb = Object.assign(S.rb || {}, { sys: $('#rsys').value, bar: '' }); calcSave(S); calcRebar(); };
-  ['rbar', 'rn', 'rlen', 'rs', 'rw', 'rreq'].forEach((id) => { $('#' + id).oninput = paint; $('#' + id).onchange = paint; });
+  $('#rmem').onchange = () => { const S = calcState(); S.rb2 = Object.assign(S.rb2 || {}, { mem: $('#rmem').value }); calcSave(S); calcRebar(); };
+  $('#rsys').onchange = () => { const S = calcState(); S.rb2 = Object.assign(S.rb2 || {}, { sys: $('#rsys').value }); calcSave(S); calcRebar(); };
+  document.querySelectorAll('#cbody input, #cbody select:not(#rmem):not(#rsys)').forEach((el) => { el.oninput = paint; el.onchange = paint; });
   paint();
 }
 
