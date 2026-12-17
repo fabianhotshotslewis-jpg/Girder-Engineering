@@ -337,7 +337,7 @@ function beam(code, p) {
   R.summary.push(fb.ok ? 'Bottom: ' + pb.text + ' (' + fmt(pb.As, 0) + ' mm²)' : 'Bottom: section too small for the span moment');
   R.summary.push(ft.ok ? 'Top: ' + pt.text + ' (' + fmt(pt.As, 0) + ' mm²)' : 'Top: section too small for the support moment');
   R.summary.push('Shear: ' + sh.text);
-  R.out = Object.assign(R.out, { M, AsB, AsT, bottom: pb.text, top: pt.text, links: sh.text });
+  R.out = Object.assign(R.out, { M, AsB, AsT, bottom: pb.text, top: pt.text, links: sh.text, pb: { n: pb.n, id: pb.bar.id, fits: pb.fits !== false }, pt: { n: pt.n, id: pt.bar.id, fits: pt.fits !== false }, lk: { id: link.id, s: sh.s, legs }, w: u.w });
   return R;
 }
 
@@ -420,7 +420,7 @@ function slab(code, p) {
   R.summary.push(fb.ok ? 'Bottom (main): ' + sb.text : 'Slab too thin for the span moment');
   if (st) R.summary.push(st.ok ? 'Top over supports: ' + st.text : 'Slab too thin for the support moment');
   R.summary.push('Distribution: ' + dist.label + ' @ ' + sd + ' mm c/c');
-  R.out = Object.assign(R.out, { M, bottom: sb.text, top: st ? st.text : '', dist: dist.label + ' @ ' + sd });
+  R.out = Object.assign(R.out, { M, bottom: sb.text, top: st ? st.text : '', dist: dist.label + ' @ ' + sd, sb: { id: main.id, s: sb.s }, st: st ? { id: main.id, s: st.s } : null, sd: { id: dist.id, s: sd }, AsB, AsT, d, smax, Ad, w: u.w });
   return R;
 }
 
@@ -531,6 +531,7 @@ function column(code, p) {
   R.check('Link size', link.label, '≥ ' + fmt(lmin, 1) + ' mm', link.d >= lmin - 0.05, lc);
   const s = Math.floor(smax / 25) * 25;
   R.step('Maximum link spacing', '', s + ' mm', lc);
+  R.out.col = { n, id: main.id, link: link.id, s };
   R.summary.push('Main bars: ' + n + ' × ' + main.label + ' (' + fmt(100 * rho, 2) + '%)');
   R.summary.push('Links: ' + link.label + ' @ ' + s + ' mm maximum');
   R.summary.push('Utilisation: ' + fmt(R.out.util * 100, 0) + '%');
@@ -596,8 +597,9 @@ function footing(code, p) {
       cap = Math.max(0.12 * k * Math.pow(100 * rho * fc, 1 / 3), 0.035 * Math.pow(k, 1.5) * Math.sqrt(fc)) * bw * d / 1e3; cl = 'EN 1992-1-1 6.2.2 (6.2)'; expr = 'VRd,c';
     }
     R.check('Beam shear at d from face (' + D.tag + ')', fmt(V, 0) + ' kN', '≤ ' + expr + ' = ' + fmt(cap, 0) + ' kN', V <= cap, cl);
-    res.push({ tag: D.tag, text: nb + ' × ' + B1.label + ' @ ' + s + ' mm', Ast, bw });
+    res.push({ tag: D.tag, text: nb + ' × ' + B1.label + ' @ ' + s + ' mm', Ast, bw, nb, s, bar: B1.id, req: As, ok: nb * B1.a >= As && s <= smax && f.ok });
   }
+  if (code === 'ACI') { const above = h - cover - B1.d; R.check('Depth of footing above the bottom bars', fmt(above, 0) + ' mm', '≥ 150 mm', above >= 150, 'ACI 318-19 13.3.1.2', above < 150 ? 'Footing is too thin: make it thicker.' : ''); }
   R.head('Punching shear');
   const rhoAvg = Math.sqrt((res[0].Ast / (res[0].bw * d)) * (res[1].Ast / (res[1].bw * d)));
   const N = u.w * 1e3, quN = qu / 1e3; // N/mm² = MPa per mm²... qu kPa → N/mm² ×1e-3
@@ -631,7 +633,7 @@ function footing(code, p) {
   R.summary.push('Footing: ' + fmt(Bx, 2) + ' × ' + fmt(By, 2) + ' × ' + fmt(h / 1000, 2) + ' m');
   R.summary.push('Bars spanning X: ' + res[0].text);
   R.summary.push('Bars spanning Y: ' + res[1].text);
-  R.out = Object.assign(R.out, { Bx, By, qs });
+  R.out = Object.assign(R.out, { Bx, By, qs, res, Nu: u.w, G, Q });
   return R;
 }
 

@@ -172,3 +172,8 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 
 .ctable td.v{white-space:normal}
 .ctable td:first-child{width:45%}
+
+.qctx>summary{color:var(--navy)}
+.qwhat li{font-size:15px;margin-bottom:4px}
+.qbad li{color:#B91C1C;font-weight:600;margin-bottom:4px}
+.qgood li{color:#15803D;margin-bottom:3px}

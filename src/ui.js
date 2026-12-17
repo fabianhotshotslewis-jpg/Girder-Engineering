@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -609,7 +609,7 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/quick" class="' + (active === 'quick' ? 'on' : '') + '">Quick design</a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
   paintSync();
 }
@@ -624,6 +624,7 @@ function render() {
   if (r[0] === 'calc') return viewCalculator(r[1]);
   if (r[0] === 'guide') return viewGuide(r[1], r[2]);
   if (r[0] === 'materials') return viewMaterials(r[1]);
+  if (r[0] === 'quick') return viewQuick(r[1], r[2]);
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -661,7 +662,7 @@ function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morni
 function viewHome() {
   const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
-  h += '<div class="ghome"><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
+  h += '<div class="ghome"><a href="#/quick/footing/design" class="ghbtn"><b>🛠 Design it for me</b><span>Footings, columns, beams, lintels and slabs: sizes, steel, concrete</span></a><a href="#/quick/footing/check" class="ghbtn"><b>📐 Check a design</b><span>Enter what the drawing shows — PASS or FAIL and why</span></a><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
   if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
   h += '<div class="grid g2">';
   for (const p of ps) {
@@ -1165,6 +1166,12 @@ function paintSyncBox() {
 }
 
 const MANUAL = `
+<details class="info"><summary>Quick design and checking a drawing</summary><div>
+<p><b>Quick design</b> designs a pad footing, column, beam, lintel or slab from a few plain facts. First open <b>Building</b> and say what the building is: its use (for example classrooms), number of storeys, sheet or concrete roof, column spacing, slab thickness, whether block walls sit on the beams, the soil bearing pressure and whether it is near the sea. GIRDER uses these to work out the load on the element.</p>
+<p><b>Design it for me</b>: enter the sizes you have in mind. GIRDER designs the element to the chosen code. If the sizes do not work, it changes them and says why — for example a footing that is too thin for the column to sit on without punching through. You get what to build (size, bars and spacing, links, cover), the concrete strength, the concrete volume, the steel weight and the cement, sand and stone if it is mixed on site. <b>Save to a project</b> adds it to the project's calculation register; <b>Add to a materials estimate</b> adds the concrete to an estimate.</p>
+<p><b>Check what is drawn</b>: enter the sizes and the reinforcement shown on the drawing, and the concrete strength and cover if they are given. GIRDER checks each part — bearing, bending, shear, punching, bar areas, spacings and fit — and says PASS or DOES NOT PASS, lists the problems, and shows what would work.</p>
+<p>Loads come from typical values for the building described, and the soil bearing is an assumption unless it is from the soil report. A FAIL is a reason to ask the engineer how the element was designed; the engineer's drawings govern what is built.</p>
+</div></details>
 <details class="info"><summary>Site guide</summary><div>
 <p>The <b>Site guide</b> explains structures in plain language, for project managers and site staff. It has three parts:</p>
 <ul><li><b>Diagnose a crack</b>: choose where the crack is, tap the sketch that looks most like it, and say how wide it is and whether it is moving. Tick anything else you can see, such as sagging or rust. GIRDER gives the most likely cause, how serious it is (Cosmetic, Watch it, Act soon or Urgent), what to do now and what to ask the contractor. <b>Send to the engineer</b> shares the result by WhatsApp or email.</li>
@@ -1293,6 +1300,7 @@ const MANUAL = `
 /*CALCULATOR*/
 /*GUIDE*/
 /*MATERIALS*/
+/*QUICK*/
 // ---------------------------------------------------------------- start
 load();
 render();
