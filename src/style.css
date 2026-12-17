@@ -169,3 +169,6 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
   .mtable tr.hd td{display:block;padding:6px 12px}
   .mtable td.v{font-size:17px}
 }
+
+.ctable td.v{white-space:normal}
+.ctable td:first-child{width:45%}

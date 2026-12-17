@@ -65,7 +65,7 @@ function convTemp(v, from, to) {
   return to === '°C' ? c : to === '°F' ? c * 9 / 5 + 32 : c + 273.15;
 }
 
-const CALC_TABS = [['calc', 'Calculator'], ['units', 'Units'], ['rebar', 'Rebar'], ['concrete', 'Concrete'], ['blocks', 'Blocks'], ['roof', 'Roof & slopes'], ['shapes', 'Shapes']];
+const CALC_TABS = [['calc', 'Calculator'], ['units', 'Units'], ['table', 'Imperial ↔ metric'], ['rebar', 'Rebar'], ['concrete', 'Concrete'], ['blocks', 'Blocks'], ['roof', 'Roof & slopes'], ['shapes', 'Shapes']];
 function calcState() { try { return JSON.parse(localStorage.getItem('girder.calc')) || {}; } catch (e) { return {}; } }
 function calcSave(st) { try { localStorage.setItem('girder.calc', JSON.stringify(st)); } catch (e) { /* storage off */ } }
 const ctile = (label, val, sub) => '<div class="ctile"><span>' + esc(label) + '</span><b>' + val + '</b>' + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</div>';
@@ -81,7 +81,7 @@ function viewCalculator(tab) {
   const st = calcState(); st.tab = tab; calcSave(st);
   let h = '<h1>Engineering calculator</h1><div class="tabs">' + CALC_TABS.map(([k, l]) => '<a href="#/calc/' + k + '" class="' + (k === tab ? 'on' : '') + '">' + l + '</a>').join('') + '</div><div id="cbody"></div>';
   shell('calc', h);
-  ({ calc: calcBasic, units: calcUnits, rebar: calcRebar, concrete: calcConcrete, blocks: calcBlocks, roof: calcRoof, shapes: calcShapes })[tab]();
+  ({ calc: calcBasic, units: calcUnits, table: calcTable, rebar: calcRebar, concrete: calcConcrete, blocks: calcBlocks, roof: calcRoof, shapes: calcShapes })[tab]();
 }
 
 // --- scientific calculator
@@ -189,6 +189,56 @@ function calcUnits() {
   if ($('#uswap')) $('#uswap').onclick = () => { const a = $('#ufrom').value; $('#ufrom').value = $('#uto').value; $('#uto').value = a; paint(); };
   document.querySelectorAll('#cbody input, #cbody select:not(#ucat)').forEach((el) => { el.oninput = paint; el.onchange = paint; });
   paint();
+}
+
+// --- imperial / metric reference tables
+const r2 = (x, d) => Number(x.toFixed(d === undefined ? 2 : d)).toLocaleString('en-US', { maximumFractionDigits: d === undefined ? 2 : d });
+function convTables() {
+  const T = [];
+  T.push(['Basic factors', ['Imperial', 'Metric'], [
+    ['1 inch', '25.4 mm'], ['1 foot', '304.8 mm = 0.3048 m'], ['1 yard', '0.9144 m'], ['1 mile', '1.609 km'],
+    ['1 ft²', '0.0929 m²'], ['1 yd²', '0.8361 m²'], ['1 acre', '4,047 m² = 0.405 ha'], ['1 square (roofing, 100 ft²)', '9.29 m²'],
+    ['1 ft³', '0.02832 m³'], ['1 yd³ (cubic yard)', '0.7646 m³'], ['1 US gallon', '3.785 litres'], ['1 imperial gallon', '4.546 litres'],
+    ['1 lb', '0.4536 kg'], ['1 US ton (2,000 lb)', '907.2 kg'], ['1 long ton (2,240 lb)', '1,016 kg'],
+    ['1 lbf', '4.448 N'], ['1 kip (1,000 lbf)', '4.448 kN'], ['1 psi', '6.895 kPa'], ['1,000 psi', '6.895 MPa'], ['1 psf (lb/ft²)', '47.88 Pa'],
+    ['1 pcf (lb/ft³)', '0.1571 kN/m³'], ['1 lb/ft', '14.59 N/m'], ['1 kip·ft', '1.356 kN·m'], ['1 mph', '1.609 km/h = 0.447 m/s'], ['°F', '(°F − 32) × 5/9 = °C']]]);
+  T.push(['Metric to imperial', ['Metric', 'Imperial'], [
+    ['1 mm', '0.03937 in'], ['1 m', '3.281 ft = 39.37 in'], ['1 km', '0.6214 mile'], ['1 m²', '10.76 ft²'], ['1 hectare', '2.471 acres'],
+    ['1 m³', '35.31 ft³ = 1.308 yd³'], ['1 litre', '0.2642 US gal'], ['1 kg', '2.205 lb'], ['1 tonne', '2,205 lb = 1.102 US tons'],
+    ['1 kN', '224.8 lbf = 0.2248 kip'], ['1 MPa', '145 psi'], ['1 kPa', '20.89 psf'], ['1 kN/m', '68.52 lb/ft'], ['1 kN/m³', '6.366 pcf'], ['1 kN·m', '0.7376 kip·ft']]]);
+  T.push(['Inch fractions', ['Inches', 'mm'], ['1/16', '1/8', '3/16', '1/4', '5/16', '3/8', '7/16', '1/2', '5/8', '3/4', '7/8', '1', '1 1/4', '1 1/2', '2', '3', '4', '6', '8', '10', '12'].map((f) => {
+    const v = f.split(' ').reduce((a, x) => a + (x.includes('/') ? x.split('/')[0] / x.split('/')[1] : +x), 0); return [f + ' in', r2(v * 25.4, 1) + ' mm']; })]);
+  T.push(['Feet to metres', ['Feet', 'Metres'], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24, 30, 40, 50, 100].map((f) => [f + ' ft', r2(f * 0.3048, 3) + ' m'])]);
+  T.push(['Metres to feet and inches', ['Metres', 'Feet and inches'], [0.5, 1, 1.2, 1.5, 2, 2.4, 2.5, 3, 3.6, 4, 4.5, 5, 6, 7, 7.2, 8, 9, 10, 12, 15].map((m) => { const ti = m / 0.0254; let ft = Math.floor(ti / 12), inch = Math.round((ti - ft * 12) * 4) / 4; if (inch >= 12) { ft++; inch -= 12; } return [m + ' m', ft + ' ft ' + inch + ' in']; })]);
+  T.push(['Square feet to square metres', ['ft²', 'm²'], [10, 25, 50, 100, 200, 250, 500, 750, 1000, 1500, 2000, 2500, 5000, 10000].map((a) => [a.toLocaleString() + ' ft²', r2(a * 0.09290304, 2) + ' m²'])]);
+  T.push(['Cubic yards to cubic metres (concrete, sand, marl)', ['yd³', 'm³'], [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((y) => [y + ' yd³', r2(y * 0.764554857984, 3) + ' m³'])]);
+  T.push(['Concrete strength', ['psi', 'MPa (cylinder)'], [2500, 3000, 3500, 4000, 4500, 5000, 6000].map((p) => [p.toLocaleString() + ' psi', r2(p * 0.006894757, 1) + ' MPa'])]);
+  T.push(['Reinforcing bars', ['US bar', 'Diameter, area, weight'], [['#3', 9.5, 71, 0.560], ['#4', 12.7, 129, 0.994], ['#5', 15.9, 199, 1.552], ['#6', 19.1, 284, 2.235], ['#7', 22.2, 387, 3.042], ['#8', 25.4, 510, 3.973], ['#9', 28.7, 645, 5.060]].map((b) => [b[0] + ' (' + b[1] + ' mm, about ' + Math.round(b[1] / 2) * 2 + ' mm metric)', b[2] + ' mm² · ' + b[3] + ' kg/m · ' + r2(b[3] / 1.48816, 3) + ' lb/ft'])]);
+  T.push(['Metric bars', ['Bar', 'Area and weight'], [10, 12, 16, 20, 25, 32].map((d) => { const a = Math.PI * d * d / 4; return [d + ' mm', r2(a, 0) + ' mm² · ' + r2(a * 0.00785, 3) + ' kg/m · nearest US: ' + ({ 10: '#3', 12: '#4', 16: '#5', 20: '#6', 25: '#8', 32: '#10' }[d])]; })]);
+  T.push(['Lumber (nominal and actual size)', ['Nominal', 'Actual (dressed)'], [['1 × 4', '¾ × 3½ in', '19 × 89 mm'], ['1 × 6', '¾ × 5½ in', '19 × 140 mm'], ['1 × 8', '¾ × 7¼ in', '19 × 184 mm'], ['2 × 3', '1½ × 2½ in', '38 × 64 mm'], ['2 × 4', '1½ × 3½ in', '38 × 89 mm'], ['2 × 6', '1½ × 5½ in', '38 × 140 mm'], ['2 × 8', '1½ × 7¼ in', '38 × 184 mm'], ['2 × 10', '1½ × 9¼ in', '38 × 235 mm'], ['2 × 12', '1½ × 11¼ in', '38 × 286 mm'], ['4 × 4', '3½ × 3½ in', '89 × 89 mm']].map((x) => [x[0] + ' in', x[1] + ' = ' + x[2]]).concat([12, 14, 16, 20].map((f) => [f + ' ft length', r2(f * 0.3048, 2) + ' m']))]);
+  T.push(['Blocks and sheets', ['Imperial', 'Metric'], [['4 in block (16 × 8 face)', '100 mm, 400 × 200 mm face'], ['6 in block', '150 mm'], ['8 in block', '200 mm'], ['Blocks per 100 ft²', 'about 113 (12.5 per m²)'], ['Plywood 4 × 8 ft', '1.22 × 2.44 m = 2.97 m²'], ['Plywood ½ in / ¾ in', '12 mm / 18 mm'],
+    ['26 gauge steel sheet', 'about 0.45 mm'], ['24 gauge', 'about 0.61 mm'], ['28 gauge', 'about 0.38 mm'], ['94 lb bag of cement', '42.6 kg'], ['42.5 kg bag of cement', '93.7 lb']]]);
+  T.push(['Pipe sizes', ['Nominal (in)', 'Metric (DN)'], [['½', 'DN 15'], ['¾', 'DN 20'], ['1', 'DN 25'], ['1¼', 'DN 32'], ['1½', 'DN 40'], ['2', 'DN 50'], ['3', 'DN 80'], ['4', 'DN 100'], ['6', 'DN 150'], ['8', 'DN 200']].map((x) => [x[0] + ' in', x[1]])]);
+  T.push(['Loads and pressures', ['Imperial', 'Metric'], [['20 psf (roof live load)', '0.96 kPa'], ['40 psf (classrooms)', '1.92 kPa'], ['50 psf (offices)', '2.39 kPa'], ['100 psf (corridors, stairs)', '4.79 kPa'], ['150 pcf (concrete)', '23.6 kN/m³'], ['120 pcf (soil, about)', '18.9 kN/m³'], ['1,000 psf bearing', '47.9 kPa'], ['2,000 psf bearing', '95.8 kPa'], ['3,000 psf bearing', '144 kPa'], ['130 mph wind', '58 m/s'], ['150 mph wind', '67 m/s'], ['180 mph wind', '80.5 m/s']]]);
+  return T;
+}
+function calcTable() {
+  cunbind();
+  const T = convTables(), q = (calcState().tq || '');
+  $('#cbody').innerHTML = '<div class="card" style="max-width:900px"><input id="tq" placeholder="Search, for example 3/4, yd, psi, 2 x 6, #5" value="' + esc(q) + '" style="font-size:16px;margin-bottom:10px"><div id="tout"></div>' +
+    info('Notes', 'Values are rounded. For an exact conversion of any number use the <b>Units</b> tab. Lumber sizes are the usual dressed sizes; check the timber delivered. Gauge thicknesses are approximate and vary by manufacturer.') + '</div>';
+  const paint = () => {
+    const term = $('#tq').value.trim().toLowerCase().replace(/×/g, 'x'), S = calcState(); S.tq = $('#tq').value; calcSave(S);
+    const norm = (x) => String(x).toLowerCase().replace(/×/g, 'x').replace(/½/g, ' 1/2').replace(/¾/g, ' 3/4').replace(/¼/g, ' 1/4').replace(/\s+/g, ' ');
+    let h = '', any = false;
+    for (const [title, head, rows] of T) {
+      const R = term ? rows.filter((r) => norm(r.join(' ') + ' ' + title).includes(term.replace(/\s+/g, ' '))) : rows;
+      if (!R.length) continue; any = true;
+      h += '<h3>' + esc(title) + '</h3><table class="ctable"><tr><th>' + esc(head[0]) + '</th><th>' + esc(head[1]) + '</th></tr>' + R.map((r) => '<tr><td>' + esc(r[0]) + '</td><td class="v">' + esc(r[1]) + '</td></tr>').join('') + '</table>';
+    }
+    $('#tout').innerHTML = any ? h : '<p class="muted">Nothing matches. Try the Units tab for any value.</p>';
+  };
+  $('#tq').oninput = paint; paint();
 }
 
 // --- rebar take-off by member
