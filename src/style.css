@@ -147,3 +147,25 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 .gcheck{display:flex;gap:10px;align-items:flex-start;padding:9px 6px;border-bottom:1px solid #E2E8F0;cursor:pointer;font-size:14.5px}
 .gcheck input{width:22px;height:22px;flex:0 0 22px;margin-top:1px;accent-color:#15803D}
 .gcheck.on span{color:#15803D;text-decoration:line-through}
+
+.mcols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.mitem{border-left:6px solid var(--orange);padding:12px 14px}
+.mname{font-weight:800;font-size:16px;border:0;border-bottom:1.5px dashed var(--line);border-radius:0;padding:2px 0;background:transparent;width:100%}
+.mwork{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13px}
+.mwork span{color:var(--ink2);font-weight:700}
+.mfields{margin-top:10px;border-top:1px solid #E2E8F0;padding-top:8px}
+.mrate{width:90px;padding:5px 7px}
+.madd{max-height:60vh;overflow:auto}
+.madd .btn{display:flex;width:100%;margin-bottom:6px;justify-content:flex-start;text-align:left}
+.ename{font-size:22px;font-weight:800;border:0;border-bottom:2px dashed var(--line);border-radius:0;background:transparent;max-width:520px;padding:2px 0}
+@media (max-width:900px){.mcols{grid-template-columns:minmax(0,1fr)}}
+
+@media (max-width:640px){
+  .mtable tr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:9px 12px;border-bottom:1px solid #E2E8F0;align-items:center}
+  .mtable th{display:none}
+  .mtable td{border:0;padding:0}
+  .mtable td:first-child{grid-column:1/-1}
+  .mtable tr.hd{display:block;padding:0}
+  .mtable tr.hd td{display:block;padding:6px 12px}
+  .mtable td.v{font-size:17px}
+}

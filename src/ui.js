@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -64,7 +64,10 @@ function mergeDB(local, remote) {
     byId[p.id] = base;
   }
   const projects = Object.values(byId).filter(alive).map((p) => Object.assign(p, { calcs: (p.calcs || []).filter(alive) }));
-  return Object.assign({}, local, { projects, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+  const es = {};
+  for (const e of (remote.estimates || []).concat(local.estimates || [])) { if (!es[e.id] || newer(e.updated, es[e.id].updated)) es[e.id] = e; }
+  const estimates = Object.values(es).filter(alive);
+  return Object.assign({}, local, { projects, estimates, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
 }
 async function syncNow(manual) {
   const code = syncCfg().code;
@@ -75,13 +78,13 @@ async function syncNow(manual) {
   try {
     load();
     const remote = await sbGet(code);
-    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.deleted || []);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.deleted || []);
     const merged = mergeDB(DB, remote);
-    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.deleted || []);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.deleted || []);
     DB = merged;
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
-    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, deleted: DB.deleted || [] };
-    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
     syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
     syncSet({ last: new Date().toISOString() });
     if (changedHere && canRerender()) render(); else paintSync();
@@ -606,7 +609,7 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
   paintSync();
 }
@@ -620,6 +623,7 @@ function render() {
   if (r[0] === 'codes') return viewCodes();
   if (r[0] === 'calc') return viewCalculator(r[1]);
   if (r[0] === 'guide') return viewGuide(r[1], r[2]);
+  if (r[0] === 'materials') return viewMaterials(r[1]);
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -657,7 +661,7 @@ function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morni
 function viewHome() {
   const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
-  h += '<div class="ghome"><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
+  h += '<div class="ghome"><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
   if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
   h += '<div class="grid g2">';
   for (const p of ps) {
@@ -1168,6 +1172,16 @@ const MANUAL = `
 <li><b>Site checks</b>: a tick list for a concrete pour — before, during and after.</li></ul>
 <p>The guide helps you judge what you are looking at and when to call the engineer. The engineer's inspection and design always decide.</p>
 </div></details>
+<details class="info"><summary>Materials estimates</summary><div>
+<p><b>Materials</b> works out how much material a job needs. Choose <b>New materials estimate</b>, give it a name and, if you like, link it to a project. Then choose <b>Add work</b> for each part of the job:</p>
+<ul><li><b>Foundations</b>: strip foundation (trench, footing, blinding, foundation blocks and backfill), pad footings (pits, footings, column stubs and backfill), and general excavation and backfill.</li>
+<li><b>Concrete</b>: any beam, column, slab or wall, with formwork if you want it, and floor slabs on the ground with marl fill, damp-proof membrane and mesh.</li>
+<li><b>Walls and finishes</b>: block walls (blocks, mortar, core fill), render, roughcast and plaster (up to three coats, each with its own mix and thickness), floor screed, tiles and paint.</li>
+<li><b>Roofs</b>: pitched roofs — gable, hip or lean-to — giving sheets, ridge caps, rafters, purlins, fascia, wall plate, screws, hurricane straps, nails and gutters; and flat concrete roofs with screed and waterproofing.</li></ul>
+<p>Tap <b>Edit</b> on an item to change its sizes, mix ratios and allowances. Every item starts with typical values; change them to match the job and the drawings. The <b>Materials list</b> adds everything together. Cement is given in bags of the size you choose. Sand, stone and marl are in m³ with cubic yards underneath. Earthworks are listed separately: excavation, backfill and the soil to cart away.</p>
+<p>Type a rate beside any material to cost it in J$. <b>Export for TALLYMARK</b> saves a spreadsheet you can import into a TALLYMARK bill with <b>Import GIRDER quantities</b>. <b>Send to a supplier</b> shares the list by WhatsApp or email, and <b>Print</b> prints the work measured and the materials list.</p>
+<p>The mix quantities use the standard dry-volume method (1.54 for concrete, 1.33 for mortar) with cement at 1,440 kg/m³, so a cubic metre of 1:2:4 concrete takes about 317 kg of cement, 0.44 m³ of sand and 0.88 m³ of stone. Actual use depends on the materials and the workmanship.</p>
+</div></details>
 <details class="info"><summary>Getting started</summary><div>
 <p>GIRDER prepares structural and site engineering calculations for construction projects. Each project has one design code, and every calculation in the project is done to that code.</p>
 <ol><li>On <b>Projects</b>, choose <b>New project</b>.</li><li>Enter the project name, location and client. If the contract documents name a design code, choose it. If not, GIRDER picks the code from the location.</li><li>Open the project and choose the kind of calculation you need.</li><li>Fill in the inputs. Results update as you type.</li><li>Choose <b>Save to register</b> to give the calculation a reference number (for example B-001) and keep it.</li></ol>
@@ -1277,6 +1291,7 @@ const MANUAL = `
 
 /*CALCULATOR*/
 /*GUIDE*/
+/*MATERIALS*/
 // ---------------------------------------------------------------- start
 load();
 render();

@@ -158,6 +158,28 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 .gcheck input{width:22px;height:22px;flex:0 0 22px;margin-top:1px;accent-color:#15803D}
 .gcheck.on span{color:#15803D;text-decoration:line-through}
 
+.mcols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.mitem{border-left:6px solid var(--orange);padding:12px 14px}
+.mname{font-weight:800;font-size:16px;border:0;border-bottom:1.5px dashed var(--line);border-radius:0;padding:2px 0;background:transparent;width:100%}
+.mwork{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13px}
+.mwork span{color:var(--ink2);font-weight:700}
+.mfields{margin-top:10px;border-top:1px solid #E2E8F0;padding-top:8px}
+.mrate{width:90px;padding:5px 7px}
+.madd{max-height:60vh;overflow:auto}
+.madd .btn{display:flex;width:100%;margin-bottom:6px;justify-content:flex-start;text-align:left}
+.ename{font-size:22px;font-weight:800;border:0;border-bottom:2px dashed var(--line);border-radius:0;background:transparent;max-width:520px;padding:2px 0}
+@media (max-width:900px){.mcols{grid-template-columns:minmax(0,1fr)}}
+
+@media (max-width:640px){
+  .mtable tr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:9px 12px;border-bottom:1px solid #E2E8F0;align-items:center}
+  .mtable th{display:none}
+  .mtable td{border:0;padding:0}
+  .mtable td:first-child{grid-column:1/-1}
+  .mtable tr.hd{display:block;padding:0}
+  .mtable tr.hd td{display:block;padding:6px 12px}
+  .mtable td.v{font-size:17px}
+}
+
 </style>
 </head>
 <body>
@@ -1807,12 +1829,384 @@ Object.assign(RUN, { steelbeam, steelcol, connection, levels, earthworks, setout
 Object.assign(GE, { WSHAPES, BOLTS, BOLT_GRADES, DUTY, steelSection: section });
 })(typeof window !== 'undefined' ? window : globalThis);
 
+/* GIRDER materials estimator — quantities of site materials from sizes and mix ratios. */
+(function (root) {
+'use strict';
+const num = (v, d) => { const n = parseFloat(v); return isFinite(n) ? n : d; };
+const CEM_DENSITY = 1440;          // kg/m³ loose cement
+const DRY_CONC = 1.54, DRY_MORT = 1.33; // dry volume per m³ of wet concrete / mortar
+const FT = 0.3048, YD3 = 0.764554857984, GAL = 3.785411784;
+
+const CONC_MIXES = [['1:1.5:3', '1 : 1.5 : 3 — structural (about 25 MPa / 3500 psi)'], ['1:2:3', '1 : 2 : 3 — core fill and small sections'], ['1:2:4', '1 : 2 : 4 — general (about 20 MPa / 3000 psi)'], ['1:3:6', '1 : 3 : 6 — blinding and mass concrete']];
+const MORT_MIXES = [['2', '1 : 2'], ['3', '1 : 3'], ['4', '1 : 4'], ['5', '1 : 5'], ['6', '1 : 6']];
+const COATS = [['none', 'None', 0, 0], ['dash', 'Roughcast / spatterdash', 2, 5], ['scratch', 'Scratch (first) coat', 3, 10], ['render', 'Render / float coat', 4, 12], ['finish', 'Finish / setting coat', 5, 6], ['plaster', 'Single-coat plaster', 4, 15]];
+const BLOCKS = [['100', '4 in (100 mm)', 0.006], ['150', '6 in (150 mm)', 0.013], ['200', '8 in (200 mm)', 0.019]];
+const TIMBER = [['2x3', '2 × 3'], ['2x4', '2 × 4'], ['2x6', '2 × 6'], ['2x8', '2 × 8'], ['2x10', '2 × 10'], ['1x8', '1 × 8'], ['steel', 'Steel C-purlin']];
+const STOCK_FT = [['12', '12 ft'], ['14', '14 ft'], ['16', '16 ft'], ['20', '20 ft']];
+
+function ratio(mix) { const p = String(mix).split(':').map(Number); return p.length === 3 && p.every((x) => x > 0) ? p : [1, 2, 4]; }
+function concrete(L, vol, mix, label) {
+  const [c, s, a] = ratio(mix), t = c + s + a, dry = vol * DRY_CONC;
+  const cem = dry * c / t * CEM_DENSITY;
+  L.push({ k: 'cement', name: 'Cement', unit: 'kg', qty: cem, from: label });
+  L.push({ k: 'sand_c', name: 'Sand — for concrete (sharp sand)', unit: 'm³', qty: dry * s / t, from: label });
+  L.push({ k: 'stone', name: 'Stone / aggregate', unit: 'm³', qty: dry * a / t, from: label });
+  L.push({ k: 'water', name: 'Water (about)', unit: 'litres', qty: cem * 0.5, from: label });
+}
+function mortar(L, vol, n, label) {
+  const dry = vol * DRY_MORT;
+  L.push({ k: 'cement', name: 'Cement', unit: 'kg', qty: dry / (1 + n) * CEM_DENSITY, from: label });
+  L.push({ k: 'sand_m', name: 'Sand — for mortar and plaster', unit: 'm³', qty: dry * n / (1 + n), from: label });
+}
+const piecesFor = (len, stock, count) => { if (!(len > 0) || !(count > 0)) return 0; const per = Math.floor(stock / len); return per >= 1 ? Math.ceil(count / per) : count * Math.ceil(len / stock); };
+const timberLine = (L, size, stockFt, pieces, label, what) => { if (pieces > 0) L.push({ k: 'timber_' + size + '_' + stockFt, name: size === 'steel' ? 'Steel C-purlins, ' + stockFt + ' ft lengths' : (TIMBER.find((t) => t[0] === size) || [, size])[1] + ' lumber, ' + stockFt + ' ft lengths', unit: 'pieces', qty: pieces, from: label + (what ? ' (' + what + ')' : '') }); };
+const f2 = (x) => Math.round(x * 100) / 100;
+const fm = (x, dp) => (isFinite(x) ? Number(x).toLocaleString('en-US', { maximumFractionDigits: dp === undefined ? 2 : dp }) : '—');
+
+// Each kind: label, group, fields, calc(v) → { work: [[label, text]], lines: [...] }
+const KINDS = {};
+const mixField = (def) => ({ k: 'mix', label: 'Concrete mix (cement : sand : stone)', t: 'sel', opts: CONC_MIXES, def: def || '1:2:4' });
+const wasteField = (def) => ({ k: 'waste', label: 'Waste allowance', unit: '%', t: 'num', def });
+
+KINDS.concrete = {
+  label: 'Concrete (beams, columns, slabs, any shape)', group: 'Concrete', icon: '▦',
+  fields: [
+    { k: 'shape', label: 'Shape', t: 'sel', opts: [['rect', 'Rectangular (beam, slab, column, wall)'], ['cyl', 'Round (column, pile)']], def: 'rect' },
+    { k: 'L', label: 'Length / height', unit: 'm', t: 'num', def: 5 },
+    { k: 'W', label: 'Width', unit: 'm', t: 'num', def: 0.23, show: (v) => v.shape !== 'cyl' },
+    { k: 'D', label: 'Depth / thickness', unit: 'm', t: 'num', def: 0.45, show: (v) => v.shape !== 'cyl' },
+    { k: 'dia', label: 'Diameter', unit: 'm', t: 'num', def: 0.3, show: (v) => v.shape === 'cyl' },
+    { k: 'n', label: 'How many', t: 'num', def: 1 },
+    mixField('1:1.5:3'), wasteField(5),
+    { k: 'form', label: 'Formwork', t: 'sel', opts: [['none', 'None'], ['beam', 'Beam: soffit and both sides'], ['slab', 'Slab: soffit and edges'], ['col', 'Column: all four sides'], ['sides', 'Both sides only (wall, ground beam)']], def: 'none', show: (v) => v.shape !== 'cyl' }
+  ],
+  calc(v) {
+    const n = num(v.n, 1), L = num(v.L, 0);
+    const vol = (v.shape === 'cyl' ? Math.PI * num(v.dia, 0) ** 2 / 4 * L : L * num(v.W, 0) * num(v.D, 0)) * n;
+    const w = 1 + num(v.waste, 0) / 100, lines = [];
+    concrete(lines, vol * w, v.mix, this.label);
+    const work = [['Concrete volume', fm(vol, 3) + ' m³ (' + fm(vol / YD3, 2) + ' yd³) + ' + num(v.waste, 0) + '% waste']];
+    const W = num(v.W, 0), D = num(v.D, 0);
+    const fa = { beam: L * (W + 2 * D), slab: L * W + 2 * (L + W) * D, col: 2 * L * (W + D), sides: 2 * L * D }[v.form];
+    if (fa && v.shape !== 'cyl') { work.push(['Formwork area', fm(fa * n, 2) + ' m²']); lines.push({ k: 'ply', name: 'Formwork plywood, 4 × 8 ft sheets (one use)', unit: 'sheets', qty: Math.ceil(fa * n * 1.1 / 2.973), from: this.label }); }
+    return { work, lines, vol };
+  }
+};
+KINDS.slabgrade = {
+  label: 'Floor slab on the ground', group: 'Concrete', icon: '▭',
+  fields: [
+    { k: 'L', label: 'Length', unit: 'm', t: 'num', def: 9 }, { k: 'W', label: 'Width', unit: 'm', t: 'num', def: 7 },
+    { k: 't', label: 'Slab thickness', unit: 'mm', t: 'num', def: 100 }, mixField('1:2:4'), wasteField(5),
+    { k: 'fill', label: 'Marl / fill under the slab (compacted)', unit: 'mm', t: 'num', def: 150 },
+    { k: 'comp', label: 'Extra for compaction', unit: '%', t: 'num', def: 25 },
+    { k: 'dpm', label: 'Damp-proof membrane', t: 'sel', opts: [['yes', 'Yes'], ['no', 'No']], def: 'yes' },
+    { k: 'mesh', label: 'Mesh reinforcement', t: 'sel', opts: [['none', 'None (bars measured separately)'], ['mesh', 'Fabric mesh sheets (2.4 × 4.8 m)']], def: 'none' }
+  ],
+  calc(v) {
+    const A = num(v.L, 0) * num(v.W, 0), vol = A * num(v.t, 0) / 1000, lines = [];
+    concrete(lines, vol * (1 + num(v.waste, 0) / 100), v.mix, this.label);
+    const fill = A * num(v.fill, 0) / 1000 * (1 + num(v.comp, 0) / 100);
+    if (fill) lines.push({ k: 'marl', name: 'Marl / fill (loose, delivered)', unit: 'm³', qty: fill, from: this.label });
+    if (v.dpm === 'yes') lines.push({ k: 'dpm', name: 'Damp-proof membrane (polythene)', unit: 'm²', qty: A * 1.15, from: this.label });
+    if (v.mesh === 'mesh') lines.push({ k: 'mesh', name: 'Fabric mesh sheets 2.4 × 4.8 m', unit: 'sheets', qty: Math.ceil(A * 1.15 / 11.52), from: this.label });
+    return { work: [['Floor area', fm(A, 2) + ' m²'], ['Concrete', fm(vol, 3) + ' m³ (' + fm(vol / YD3, 2) + ' yd³)'], ['Fill', fm(A * num(v.fill, 0) / 1000, 2) + ' m³ compacted']], lines };
+  }
+};
+KINDS.strip = {
+  label: 'Strip foundation (trench, footing, blocks, backfill)', group: 'Foundations', icon: '▟',
+  fields: [
+    { k: 'Lt', label: 'Total length of walls', unit: 'm', t: 'num', def: 40 },
+    { k: 'Wt', label: 'Trench width', unit: 'm', t: 'num', def: 0.6 }, { k: 'Dt', label: 'Trench depth', unit: 'm', t: 'num', def: 0.9 },
+    { k: 'Wf', label: 'Footing width', unit: 'm', t: 'num', def: 0.6 }, { k: 'tf', label: 'Footing thickness', unit: 'mm', t: 'num', def: 225 },
+    { k: 'blind', label: 'Blinding under footing', unit: 'mm', t: 'num', def: 50 },
+    mixField('1:2:4'),
+    { k: 'blk', label: 'Foundation blocks', t: 'sel', opts: BLOCKS.map((b) => [b[0], b[1]]), def: '200' },
+    { k: 'bh', label: 'Blockwork height: top of footing to floor level', unit: 'm', t: 'num', def: 1.0 },
+    { k: 'core', label: 'Filled cores every', unit: 'mm', t: 'num', def: 400 },
+    { k: 'mort', label: 'Mortar mix', t: 'sel', opts: MORT_MIXES, def: '4' },
+    { k: 'bulk', label: 'Bulking of dug soil', unit: '%', t: 'num', def: 25 }, wasteField(5)
+  ],
+  calc(v) {
+    const Lt = num(v.Lt, 0), exc = Lt * num(v.Wt, 0) * num(v.Dt, 0), w = 1 + num(v.waste, 0) / 100;
+    const ft = Lt * num(v.Wf, 0) * num(v.tf, 0) / 1000, bl = Lt * num(v.Wf, 0) * num(v.blind, 0) / 1000;
+    const B = BLOCKS.find((b) => b[0] === v.blk) || BLOCKS[2], bt = +B[0] / 1000, bh = num(v.bh, 0);
+    const below = Math.max(num(v.Dt, 0) - num(v.tf, 0) / 1000 - num(v.blind, 0) / 1000, 0);
+    const wallA = Lt * bh, lines = [];
+    concrete(lines, ft * w, v.mix, this.label + ' — footing');
+    if (bl) concrete(lines, bl * w, '1:3:6', this.label + ' — blinding');
+    if (wallA) {
+      lines.push({ k: 'block_' + B[0], name: 'Blocks ' + B[1], unit: 'no.', qty: Math.ceil(wallA * 12.5 * 1.05), from: this.label });
+      mortar(lines, wallA * bt * (1 - 0.39 * 0.19 / 0.08) * 1.1, num(v.mort, 4), this.label + ' — mortar');
+      const cs = num(v.core, 0); if (cs > 0) concrete(lines, wallA / (cs / 1000) * B[2] * w, '1:2:3', this.label + ' — core fill');
+    }
+    const fillBack = Math.max(exc - ft - bl - Lt * bt * Math.min(below, bh), 0), surplus = exc - fillBack;
+    lines.push({ k: 'e_exc', name: 'Excavation (in the ground)', unit: 'm³', qty: exc, from: this.label, earth: true });
+    lines.push({ k: 'e_back', name: 'Backfill with dug material (compacted)', unit: 'm³', qty: fillBack, from: this.label, earth: true });
+    lines.push({ k: 'e_spoil', name: 'Surplus soil to cart away (loose)', unit: 'm³', qty: surplus * (1 + num(v.bulk, 25) / 100), from: this.label, earth: true });
+    return { work: [['Excavation', fm(exc, 2) + ' m³'], ['Footing concrete', fm(ft, 2) + ' m³'], ['Blinding', fm(bl, 2) + ' m³'], ['Blockwork', fm(wallA, 2) + ' m²'], ['Backfill', fm(fillBack, 2) + ' m³']], lines };
+  }
+};
+KINDS.pad = {
+  label: 'Pad footings (pits, footing, column stub, backfill)', group: 'Foundations', icon: '▣',
+  fields: [
+    { k: 'n', label: 'Number of footings', t: 'num', def: 6 },
+    { k: 'B', label: 'Footing width', unit: 'm', t: 'num', def: 1.2 }, { k: 'Lf', label: 'Footing length', unit: 'm', t: 'num', def: 1.2 },
+    { k: 't', label: 'Footing thickness', unit: 'mm', t: 'num', def: 300 }, { k: 'D', label: 'Pit depth', unit: 'm', t: 'num', def: 1.2 },
+    { k: 'ws', label: 'Working space round the footing', unit: 'm', t: 'num', def: 0.3 },
+    { k: 'cb', label: 'Column stub width', unit: 'mm', t: 'num', def: 300 }, { k: 'ch', label: 'Column stub depth', unit: 'mm', t: 'num', def: 300 },
+    { k: 'sh', label: 'Stub height: top of footing to floor level', unit: 'm', t: 'num', def: 1.2 },
+    { k: 'blind', label: 'Blinding', unit: 'mm', t: 'num', def: 50 },
+    mixField('1:1.5:3'), { k: 'bulk', label: 'Bulking of dug soil', unit: '%', t: 'num', def: 25 }, wasteField(5)
+  ],
+  calc(v) {
+    const n = num(v.n, 1), B = num(v.B, 0), Lf = num(v.Lf, 0), t = num(v.t, 0) / 1000, D = num(v.D, 0), ws = num(v.ws, 0), w = 1 + num(v.waste, 0) / 100;
+    const exc = n * (B + 2 * ws) * (Lf + 2 * ws) * D, foot = n * B * Lf * t, bl = n * B * Lf * num(v.blind, 0) / 1000;
+    const sa = num(v.cb, 0) / 1000 * num(v.ch, 0) / 1000, stub = n * sa * num(v.sh, 0), stubBelow = n * sa * Math.max(D - t - num(v.blind, 0) / 1000, 0);
+    const lines = [];
+    concrete(lines, (foot + stub) * w, v.mix, this.label);
+    if (bl) concrete(lines, bl * w, '1:3:6', this.label + ' — blinding');
+    const back = Math.max(exc - foot - bl - stubBelow, 0);
+    lines.push({ k: 'e_exc', name: 'Excavation (in the ground)', unit: 'm³', qty: exc, from: this.label, earth: true });
+    lines.push({ k: 'e_back', name: 'Backfill with dug material (compacted)', unit: 'm³', qty: back, from: this.label, earth: true });
+    lines.push({ k: 'e_spoil', name: 'Surplus soil to cart away (loose)', unit: 'm³', qty: (exc - back) * (1 + num(v.bulk, 25) / 100), from: this.label, earth: true });
+    return { work: [['Excavation', fm(exc, 2) + ' m³'], ['Footings + stubs concrete', fm(foot + stub, 2) + ' m³'], ['Backfill', fm(back, 2) + ' m³']], lines };
+  }
+};
+KINDS.excav = {
+  label: 'Excavation and backfill (general)', group: 'Foundations', icon: '◭',
+  fields: [
+    { k: 'L', label: 'Length', unit: 'm', t: 'num', def: 10 }, { k: 'W', label: 'Width', unit: 'm', t: 'num', def: 1 }, { k: 'D', label: 'Depth', unit: 'm', t: 'num', def: 1 },
+    { k: 'struct', label: 'Volume of what is built in it (concrete, pipes, blocks)', unit: 'm³', t: 'num', def: 2 },
+    { k: 'with', label: 'Backfill with', t: 'sel', opts: [['dug', 'The dug material'], ['marl', 'Imported marl / fill (cart all dug soil away)']], def: 'dug' },
+    { k: 'comp', label: 'Extra for compaction (imported fill)', unit: '%', t: 'num', def: 25, show: (v) => v.with === 'marl' },
+    { k: 'bulk', label: 'Bulking of dug soil', unit: '%', t: 'num', def: 25 }
+  ],
+  calc(v) {
+    const exc = num(v.L, 0) * num(v.W, 0) * num(v.D, 0), back = Math.max(exc - num(v.struct, 0), 0), bk = 1 + num(v.bulk, 25) / 100, lines = [];
+    lines.push({ k: 'e_exc', name: 'Excavation (in the ground)', unit: 'm³', qty: exc, from: this.label, earth: true });
+    if (v.with === 'marl') {
+      lines.push({ k: 'marl', name: 'Marl / fill (loose, delivered)', unit: 'm³', qty: back * (1 + num(v.comp, 25) / 100), from: this.label });
+      lines.push({ k: 'e_spoil', name: 'Surplus soil to cart away (loose)', unit: 'm³', qty: exc * bk, from: this.label, earth: true });
+    } else {
+      lines.push({ k: 'e_back', name: 'Backfill with dug material (compacted)', unit: 'm³', qty: back, from: this.label, earth: true });
+      lines.push({ k: 'e_spoil', name: 'Surplus soil to cart away (loose)', unit: 'm³', qty: (exc - back) * bk, from: this.label, earth: true });
+    }
+    return { work: [['Excavation', fm(exc, 2) + ' m³'], ['Backfill', fm(back, 2) + ' m³ compacted']], lines };
+  }
+};
+KINDS.walls = {
+  label: 'Block walls (blocks, mortar, core fill)', group: 'Walls and finishes', icon: '▤',
+  fields: [
+    { k: 'L', label: 'Total wall length', unit: 'm', t: 'num', def: 30 }, { k: 'H', label: 'Wall height', unit: 'm', t: 'num', def: 3 },
+    { k: 'open', label: 'Doors and windows (total area)', unit: 'm²', t: 'num', def: 8, hint: 'e.g. 2*0.9*2.1 + 4*1.2*1.2' },
+    { k: 'blk', label: 'Block', t: 'sel', opts: BLOCKS.map((b) => [b[0], b[1]]), def: '150' },
+    { k: 'mort', label: 'Mortar mix', t: 'sel', opts: MORT_MIXES, def: '4' },
+    { k: 'core', label: 'Filled cores every', unit: 'mm', t: 'num', def: 600, hint: '0 if no cores are filled' },
+    { k: 'brk', label: 'Breakage allowance on blocks', unit: '%', t: 'num', def: 5 }, wasteField(10)
+  ],
+  calc(v) {
+    const A = Math.max(num(v.L, 0) * num(v.H, 0) - num(v.open, 0), 0), B = BLOCKS.find((b) => b[0] === v.blk) || BLOCKS[1], lines = [];
+    const nb = Math.ceil(A * 12.5 * (1 + num(v.brk, 5) / 100));
+    lines.push({ k: 'block_' + B[0], name: 'Blocks ' + B[1], unit: 'no.', qty: nb, from: this.label });
+    const mv = A * (+B[0] / 1000) * (1 - 0.39 * 0.19 / 0.08) * (1 + num(v.waste, 10) / 100);
+    mortar(lines, mv, num(v.mort, 4), this.label + ' — mortar');
+    const cs = num(v.core, 0); let gv = 0;
+    if (cs > 0) { gv = A / (cs / 1000) * B[2] * (1 + num(v.waste, 10) / 100); concrete(lines, gv, '1:2:3', this.label + ' — core fill'); }
+    return { work: [['Wall area (less openings)', fm(A, 2) + ' m²'], ['Blocks', fm(A * 12.5, 0) + ' net (12.5 per m²)'], ['Mortar', fm(mv, 3) + ' m³'], ['Core fill', fm(gv, 3) + ' m³']], lines };
+  }
+};
+const coatFields = [1, 2, 3].flatMap((i) => [
+  { k: 'c' + i, label: 'Coat ' + i, t: 'sel', opts: COATS.map((c) => [c[0], c[1] + (c[2] ? ' (1:' + c[2] + ', ' + c[3] + ' mm)' : '')]), def: ['dash', 'render', 'none'][i - 1] },
+  { k: 'c' + i + 'r', label: 'Coat ' + i + ' mix 1 :', t: 'num', def: '', hint: 'blank = usual mix', show: (v) => v['c' + i] && v['c' + i] !== 'none' },
+  { k: 'c' + i + 't', label: 'Coat ' + i + ' thickness', unit: 'mm', t: 'num', def: '', hint: 'blank = usual', show: (v) => v['c' + i] && v['c' + i] !== 'none' }
+]);
+KINDS.render = {
+  label: 'Render, roughcast and plaster', group: 'Walls and finishes', icon: '▒',
+  fields: [
+    { k: 'mode', label: 'Area', t: 'sel', opts: [['walls', 'From wall length and height'], ['area', 'I know the area']], def: 'walls' },
+    { k: 'L', label: 'Wall length', unit: 'm', t: 'num', def: 30, show: (v) => v.mode !== 'area' }, { k: 'H', label: 'Wall height', unit: 'm', t: 'num', def: 3, show: (v) => v.mode !== 'area' },
+    { k: 'open', label: 'Openings (total area)', unit: 'm²', t: 'num', def: 8, show: (v) => v.mode !== 'area' },
+    { k: 'sides', label: 'Faces', t: 'sel', opts: [['1', 'One face'], ['2', 'Both faces']], def: '2', show: (v) => v.mode !== 'area' },
+    { k: 'A', label: 'Area to cover', unit: 'm²', t: 'num', def: 100, show: (v) => v.mode === 'area' },
+    ...coatFields, wasteField(15)
+  ],
+  calc(v) {
+    const A = v.mode === 'area' ? num(v.A, 0) : Math.max(num(v.L, 0) * num(v.H, 0) - num(v.open, 0), 0) * num(v.sides, 1);
+    const lines = [], work = [['Area', fm(A, 2) + ' m²']], w = 1 + num(v.waste, 15) / 100;
+    for (const i of [1, 2, 3]) {
+      const C = COATS.find((c) => c[0] === v['c' + i]); if (!C || C[0] === 'none') continue;
+      const r = num(v['c' + i + 'r'], C[2]), t = num(v['c' + i + 't'], C[3]);
+      const vol = A * t / 1000 * w;
+      mortar(lines, vol, r, this.label + ' — ' + C[1].toLowerCase());
+      work.push([C[1], '1:' + r + ', ' + t + ' mm → ' + fm(vol, 3) + ' m³ mortar']);
+    }
+    return { work, lines };
+  }
+};
+KINDS.screed = {
+  label: 'Floor screed', group: 'Walls and finishes', icon: '▬',
+  fields: [{ k: 'A', label: 'Area', unit: 'm²', t: 'num', def: 60 }, { k: 't', label: 'Thickness', unit: 'mm', t: 'num', def: 40 }, { k: 'r', label: 'Mix', t: 'sel', opts: MORT_MIXES, def: '3' }, wasteField(10)],
+  calc(v) { const vol = num(v.A, 0) * num(v.t, 0) / 1000 * (1 + num(v.waste, 10) / 100), lines = []; mortar(lines, vol, num(v.r, 3), this.label); return { work: [['Screed', fm(vol, 3) + ' m³']], lines }; }
+};
+KINDS.tiles = {
+  label: 'Floor or wall tiles', group: 'Walls and finishes', icon: '▦',
+  fields: [{ k: 'A', label: 'Area', unit: 'm²', t: 'num', def: 50 }, { k: 'waste', label: 'Cutting waste', unit: '%', t: 'num', def: 10 }, { k: 'adh', label: 'Adhesive', unit: 'kg/m²', t: 'num', def: 4 }, { k: 'bag', label: 'Adhesive bag', unit: 'kg', t: 'num', def: 20 }, { k: 'grout', label: 'Grout', unit: 'kg/m²', t: 'num', def: 0.5 }],
+  calc(v) {
+    const A = num(v.A, 0); return { work: [['Area', fm(A, 2) + ' m²']], lines: [
+      { k: 'tiles', name: 'Tiles', unit: 'm²', qty: A * (1 + num(v.waste, 10) / 100), from: this.label },
+      { k: 'adhesive', name: 'Tile adhesive (' + num(v.bag, 20) + ' kg bags)', unit: 'bags', qty: Math.ceil(A * num(v.adh, 4) / num(v.bag, 20)), from: this.label },
+      { k: 'grout', name: 'Tile grout', unit: 'kg', qty: A * num(v.grout, 0.5), from: this.label }] };
+  }
+};
+KINDS.paint = {
+  label: 'Paint', group: 'Walls and finishes', icon: '🖌',
+  fields: [{ k: 'A', label: 'Area to paint', unit: 'm²', t: 'num', def: 200 }, { k: 'coats', label: 'Finish coats', t: 'num', def: 2 }, { k: 'cov', label: 'Coverage per coat', unit: 'm²/litre', t: 'num', def: 10 },
+    { k: 'primer', label: 'Primer / sealer coat', t: 'sel', opts: [['yes', 'Yes'], ['no', 'No']], def: 'yes' }, { k: 'pcov', label: 'Primer coverage', unit: 'm²/litre', t: 'num', def: 8, show: (v) => v.primer === 'yes' }],
+  calc(v) {
+    const A = num(v.A, 0), Lf = A * num(v.coats, 2) / num(v.cov, 10) * 1.05, lines = [{ k: 'paint', name: 'Paint (finish coats)', unit: 'gallons', qty: Lf / GAL, from: this.label }];
+    if (v.primer === 'yes') lines.push({ k: 'primer', name: 'Primer / sealer', unit: 'gallons', qty: A / num(v.pcov, 8) * 1.05 / GAL, from: this.label });
+    return { work: [['Area', fm(A, 2) + ' m²'], ['Finish paint', fm(Lf, 1) + ' litres']], lines };
+  }
+};
+KINDS.roof = {
+  label: 'Pitched roof (sheets, timber, screws, straps)', group: 'Roofs', icon: '⌂',
+  fields: [
+    { k: 'type', label: 'Roof shape', t: 'sel', opts: [['gable', 'Gable (two slopes)'], ['hip', 'Hip (four slopes)'], ['lean', 'Lean-to / shed (one slope)']], def: 'gable' },
+    { k: 'L', label: 'Building length (wall to wall)', unit: 'm', t: 'num', def: 20 }, { k: 'W', label: 'Building width (wall to wall)', unit: 'm', t: 'num', def: 7.2 },
+    { k: 'pitch', label: 'Pitch', unit: '°', t: 'num', def: 18 }, { k: 'ov', label: 'Eaves overhang', unit: 'm', t: 'num', def: 0.6 },
+    { k: 'gov', label: 'Gable overhang each end', unit: 'm', t: 'num', def: 0.3, show: (v) => v.type !== 'hip' },
+    { h: 'Sheeting' },
+    { k: 'cover', label: 'Sheet cover width (after side lap)', unit: 'm', t: 'num', def: 0.76 },
+    { k: 'maxl', label: 'Longest sheet you can get', unit: 'ft', t: 'num', def: 20 },
+    { k: 'lap', label: 'End lap where sheets join', unit: 'mm', t: 'num', def: 150 },
+    { k: 'cap', label: 'Ridge cap piece length', unit: 'ft', t: 'num', def: 8 },
+    { k: 'under', label: 'Underlay / sarking', t: 'sel', opts: [['no', 'No'], ['yes', 'Yes']], def: 'no' },
+    { h: 'Framing' },
+    { k: 'rs', label: 'Rafter / truss spacing', unit: 'm', t: 'num', def: 0.6 }, { k: 'rsz', label: 'Rafter size', t: 'sel', opts: TIMBER.filter((x) => x[0] !== 'steel'), def: '2x6' },
+    { k: 'ps', label: 'Purlin spacing', unit: 'm', t: 'num', def: 0.9 }, { k: 'psz', label: 'Purlin size', t: 'sel', opts: TIMBER, def: '2x4' },
+    { k: 'stock', label: 'Timber lengths available', t: 'sel', opts: STOCK_FT, def: '16' },
+    { k: 'fascia', label: 'Fascia board', t: 'sel', opts: [['1x8', '1 × 8'], ['2x8', '2 × 8'], ['none', 'None']], def: '1x8' },
+    { k: 'plate', label: 'Wall plate', t: 'sel', opts: [['2x6', '2 × 6'], ['2x4', '2 × 4'], ['none', 'None (rafters on a ring beam)']], def: '2x6' },
+    { h: 'Fixings' },
+    { k: 'spm', label: 'Roofing screws per metre of purlin', t: 'num', def: 5 },
+    { k: 'straps', label: 'Hurricane straps per rafter', t: 'num', def: 2, hint: 'One at the wall plate, one at the ridge' },
+    { k: 'gutter', label: 'Gutters', t: 'sel', opts: [['yes', 'Yes, along the eaves'], ['no', 'No']], def: 'yes' }
+  ],
+  calc(v) {
+    const typ = v.type || 'gable', L = num(v.L, 0), W = num(v.W, 0), p = num(v.pitch, 18) * Math.PI / 180, ov = num(v.ov, 0), gov = typ === 'hip' ? 0 : num(v.gov, 0);
+    const cs = Math.cos(p), stock = num(v.stock, 16) * FT, lines = [], work = [], lab = this.label;
+    const run = typ === 'lean' ? W : W / 2;
+    const s = (run + (typ === 'lean' ? 2 * ov : ov)) / cs;               // slope length eave to ridge
+    const Lr = L + 2 * gov;
+    let area, ridge = 0, hips = 0, eaves, barge = 0;
+    if (typ === 'gable') { area = 2 * s * Lr; ridge = Lr; eaves = 2 * Lr; barge = 4 * s; }
+    else if (typ === 'lean') { area = s * Lr; eaves = Lr; barge = 2 * s; }
+    else { const Lo = L + 2 * ov, Wo = W + 2 * ov, ro = Wo / 2; area = Lo * Wo / cs; ridge = Math.max(Lo - Wo, 0); hips = 4 * Math.sqrt(2 * ro * ro + Math.pow(ro * Math.tan(p), 2)); eaves = 2 * (Lo + Wo); }
+    work.push(['Roof area (on the slope)', fm(area, 1) + ' m² (' + fm(area / (FT * FT), 0) + ' ft²)']);
+    work.push(['Slope length, eaves to ridge', fm(s, 2) + ' m (' + fm(s / FT, 1) + ' ft)']);
+    // sheets
+    const cover = num(v.cover, 0.76), maxl = num(v.maxl, 20) * FT, lap = num(v.lap, 150) / 1000;
+    if (typ !== 'hip') {
+      const cols = Math.ceil(Lr / cover), pieces = s <= maxl ? 1 : Math.ceil((s - lap) / (maxl - lap));
+      const pl = Math.ceil(((s + (pieces - 1) * lap) / pieces) / FT); // feet, rounded up
+      const slopes = typ === 'gable' ? 2 : 1;
+      lines.push({ k: 'sheet_' + pl, name: 'Roof sheets cut to ' + pl + ' ft', unit: 'sheets', qty: cols * pieces * slopes, from: lab });
+      work.push(['Sheets', cols + ' across each slope × ' + pieces + ' along' + (slopes > 1 ? ' × 2 slopes' : '') + ', ' + pl + ' ft long']);
+    } else {
+      const lin = area / cover * 1.1;
+      const pl = Math.min(Math.ceil(s / FT), Math.floor(maxl / FT));
+      lines.push({ k: 'sheet_' + pl, name: 'Roof sheets, ' + pl + ' ft (hip roof, cut to fit)', unit: 'sheets', qty: Math.ceil(lin / (pl * FT)), from: lab });
+      work.push(['Sheeting', fm(lin, 0) + ' m run of sheet including 10% for hip cutting']);
+    }
+    const capEff = num(v.cap, 8) * FT - 0.15;
+    if (ridge + hips > 0) lines.push({ k: 'ridgecap', name: 'Ridge / hip cap pieces (' + num(v.cap, 8) + ' ft)', unit: 'pieces', qty: Math.ceil((ridge + hips) / capEff), from: lab });
+    if (typ === 'lean') lines.push({ k: 'flash', name: 'Top flashing (' + num(v.cap, 8) + ' ft pieces)', unit: 'pieces', qty: Math.ceil(Lr / capEff), from: lab });
+    if (barge > 0) lines.push({ k: 'barge', name: 'Barge / gable trim (' + num(v.cap, 8) + ' ft pieces)', unit: 'pieces', qty: Math.ceil(barge / capEff), from: lab });
+    if (v.under === 'yes') lines.push({ k: 'underlay', name: 'Roof underlay / sarking', unit: 'm²', qty: area * 1.1, from: lab });
+    // rafters
+    const rs = num(v.rs, 0.6), sf = num(v.stock, 16);
+    let nRaft, raftLen;
+    if (typ === 'hip') {
+      const tot = area / rs; nRaft = Math.ceil(eaves / rs); raftLen = tot / nRaft;
+      timberLine(lines, v.rsz, sf, Math.ceil(tot * 1.1 / stock), lab, 'common and jack rafters');
+      timberLine(lines, v.rsz === '2x6' ? '2x8' : v.rsz, sf, piecesFor(hips / 4 + 0.1, stock, 4) + (ridge > 0 ? Math.ceil(ridge * 1.1 / stock) : 0), lab, 'hip rafters and ridge board');
+      work.push(['Rafters', 'about ' + nRaft + ' rafter ends at the walls, ' + fm(tot, 0) + ' m in total']);
+    } else {
+      nRaft = (Math.floor(Lr / rs) + 1) * (typ === 'gable' ? 2 : 1); raftLen = s + 0.1;
+      timberLine(lines, v.rsz, sf, piecesFor(raftLen, stock, nRaft), lab, nRaft + ' rafters of ' + fm(raftLen / FT, 1) + ' ft');
+      if (typ === 'gable') timberLine(lines, v.rsz === '2x6' ? '2x8' : v.rsz, sf, Math.ceil(Lr * 1.1 / stock), lab, 'ridge board');
+      work.push(['Rafters', nRaft + ' at ' + fm(rs * 1000, 0) + ' mm, each ' + fm(raftLen, 2) + ' m']);
+    }
+    // purlins
+    const ps = num(v.ps, 0.9);
+    const purl = typ === 'hip' ? area / ps : (Math.floor(s / ps) + 1) * Lr * (typ === 'gable' ? 2 : 1);
+    timberLine(lines, v.psz, sf, Math.ceil(purl * 1.1 / stock), lab, fm(purl, 0) + ' m of purlins');
+    work.push(['Purlins', fm(purl, 0) + ' m at ' + fm(ps * 1000, 0) + ' mm spacing']);
+    if (v.fascia !== 'none') timberLine(lines, v.fascia, sf, Math.ceil((eaves + barge) * 1.1 / stock), lab, 'fascia and barge boards');
+    const plateLen = typ === 'hip' ? 2 * (L + W) : 2 * L;
+    if (v.plate !== 'none') timberLine(lines, v.plate, sf, Math.ceil(plateLen * 1.1 / stock), lab, 'wall plate');
+    lines.push({ k: 'screws', name: 'Roofing screws with washers', unit: 'no.', qty: Math.ceil(purl * num(v.spm, 5) * 1.1), from: lab });
+    lines.push({ k: 'straps', name: 'Hurricane straps', unit: 'no.', qty: Math.ceil(nRaft * num(v.straps, 2)), from: lab });
+    lines.push({ k: 'nails', name: 'Nails (framing, about)', unit: 'kg', qty: area / 10, from: lab });
+    if (v.gutter === 'yes') { lines.push({ k: 'gutter', name: 'Gutter', unit: 'm', qty: eaves, from: lab }); lines.push({ k: 'downpipe', name: 'Downpipes (about one per 10 m of gutter)', unit: 'no.', qty: Math.max(2, Math.ceil(eaves / 10)), from: lab }); }
+    return { work, lines };
+  }
+};
+KINDS.flatroof = {
+  label: 'Flat concrete roof (slab, screed, waterproofing)', group: 'Roofs', icon: '▔',
+  fields: [
+    { k: 'L', label: 'Length', unit: 'm', t: 'num', def: 20 }, { k: 'W', label: 'Width', unit: 'm', t: 'num', def: 7.5 },
+    { k: 't', label: 'Slab thickness', unit: 'mm', t: 'num', def: 150 }, mixField('1:1.5:3'), wasteField(5),
+    { k: 'steel', label: 'Steel estimate', unit: 'kg per m³', t: 'num', def: 100, hint: 'Use the bar schedule for an exact figure' },
+    { k: 'scr', label: 'Screed to falls (average)', unit: 'mm', t: 'num', def: 40 },
+    { k: 'wp', label: 'Waterproofing membrane', t: 'sel', opts: [['yes', 'Yes'], ['no', 'No']], def: 'yes' },
+    { k: 'form', label: 'Formwork to the soffit', t: 'sel', opts: [['yes', 'Yes'], ['no', 'No']], def: 'yes' }
+  ],
+  calc(v) {
+    const A = num(v.L, 0) * num(v.W, 0), vol = A * num(v.t, 0) / 1000, lines = [];
+    concrete(lines, vol * (1 + num(v.waste, 0) / 100), v.mix, this.label);
+    if (num(v.steel, 0)) lines.push({ k: 'steel', name: 'Reinforcing steel (estimate)', unit: 'kg', qty: vol * num(v.steel, 0), from: this.label });
+    if (num(v.scr, 0)) mortar(lines, A * num(v.scr, 0) / 1000 * 1.1, 4, this.label + ' — screed');
+    if (v.wp === 'yes') lines.push({ k: 'membrane', name: 'Waterproofing membrane', unit: 'm²', qty: A * 1.15, from: this.label });
+    if (v.form === 'yes') lines.push({ k: 'ply', name: 'Formwork plywood, 4 × 8 ft sheets (one use)', unit: 'sheets', qty: Math.ceil(A * 1.1 / 2.973), from: this.label });
+    return { work: [['Roof area', fm(A, 1) + ' m²'], ['Concrete', fm(vol, 2) + ' m³ (' + fm(vol / YD3, 2) + ' yd³)']], lines };
+  }
+};
+
+function calcItem(it) {
+  const K = KINDS[it.kind]; if (!K) return { work: [], lines: [] };
+  const v = {}; K.fields.forEach((f) => { if (f.k) v[f.k] = it.v && it.v[f.k] !== undefined ? it.v[f.k] : f.def; });
+  try { const r = K.calc.call(K, v); r.lines.forEach((l) => { l.from = (it.name || K.label) + (l.from && l.from !== K.label ? ' — ' + l.from.split(' — ').slice(1).join(' — ') : ''); l.from = l.from.replace(/ — $/, ''); }); return r; }
+  catch (e) { return { work: [['Error', String(e.message || e)]], lines: [] }; }
+}
+// Combine lines across items; cement shown in bags
+function totals(items, bag) {
+  const map = {};
+  for (const it of items) for (const l of calcItem(it).lines) {
+    if (!(l.qty > 0)) continue;
+    const k = l.k + '|' + l.unit;
+    if (!map[k]) map[k] = { k: l.k, name: l.name, unit: l.unit, qty: 0, earth: !!l.earth, from: [] };
+    const src = String(l.from).split(' — ')[0];
+    map[k].qty += l.qty; if (!map[k].from.includes(src)) map[k].from.push(src);
+  }
+  const out = Object.values(map);
+  const c = out.find((x) => x.k === 'cement');
+  if (c) { c.kg = c.qty; c.qty = Math.ceil(c.kg / bag); c.unit = 'bags (' + bag + ' kg)'; c.name = 'Cement'; }
+  const order = ['cement', 'sand_c', 'sand_m', 'stone', 'water', 'marl', 'block_100', 'block_150', 'block_200', 'steel', 'mesh', 'dpm', 'ply', 'e_exc', 'e_back', 'e_spoil'];
+  out.sort((a, b) => (a.earth - b.earth) || ((order.indexOf(a.k) + 1 || 99) - (order.indexOf(b.k) + 1 || 99)) || a.name.localeCompare(b.name));
+  return out;
+}
+
+const API = { KINDS, totals, calcItem, CONC_MIXES, MORT_MIXES, YD3, GAL, FT };
+if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.MAT = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
 </script>
 <script>
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1875,7 +2269,10 @@ function mergeDB(local, remote) {
     byId[p.id] = base;
   }
   const projects = Object.values(byId).filter(alive).map((p) => Object.assign(p, { calcs: (p.calcs || []).filter(alive) }));
-  return Object.assign({}, local, { projects, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+  const es = {};
+  for (const e of (remote.estimates || []).concat(local.estimates || [])) { if (!es[e.id] || newer(e.updated, es[e.id].updated)) es[e.id] = e; }
+  const estimates = Object.values(es).filter(alive);
+  return Object.assign({}, local, { projects, estimates, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
 }
 async function syncNow(manual) {
   const code = syncCfg().code;
@@ -1886,13 +2283,13 @@ async function syncNow(manual) {
   try {
     load();
     const remote = await sbGet(code);
-    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.deleted || []);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.deleted || []);
     const merged = mergeDB(DB, remote);
-    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.deleted || []);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.deleted || []);
     DB = merged;
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
-    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, deleted: DB.deleted || [] };
-    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
     syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
     syncSet({ last: new Date().toISOString() });
     if (changedHere && canRerender()) render(); else paintSync();
@@ -2417,7 +2814,7 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
   paintSync();
 }
@@ -2431,6 +2828,7 @@ function render() {
   if (r[0] === 'codes') return viewCodes();
   if (r[0] === 'calc') return viewCalculator(r[1]);
   if (r[0] === 'guide') return viewGuide(r[1], r[2]);
+  if (r[0] === 'materials') return viewMaterials(r[1]);
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -2468,7 +2866,7 @@ function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morni
 function viewHome() {
   const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
-  h += '<div class="ghome"><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
+  h += '<div class="ghome"><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
   if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
   h += '<div class="grid g2">';
   for (const p of ps) {
@@ -2978,6 +3376,16 @@ const MANUAL = `
 <li><b>How things are designed</b>: how beams, slabs, columns, footings, block walls, lintels and roofs are designed, with rules of thumb and what to check on site. <b>Open the calculation</b> takes you to the matching GIRDER calculation for a project.</li>
 <li><b>Site checks</b>: a tick list for a concrete pour — before, during and after.</li></ul>
 <p>The guide helps you judge what you are looking at and when to call the engineer. The engineer's inspection and design always decide.</p>
+</div></details>
+<details class="info"><summary>Materials estimates</summary><div>
+<p><b>Materials</b> works out how much material a job needs. Choose <b>New materials estimate</b>, give it a name and, if you like, link it to a project. Then choose <b>Add work</b> for each part of the job:</p>
+<ul><li><b>Foundations</b>: strip foundation (trench, footing, blinding, foundation blocks and backfill), pad footings (pits, footings, column stubs and backfill), and general excavation and backfill.</li>
+<li><b>Concrete</b>: any beam, column, slab or wall, with formwork if you want it, and floor slabs on the ground with marl fill, damp-proof membrane and mesh.</li>
+<li><b>Walls and finishes</b>: block walls (blocks, mortar, core fill), render, roughcast and plaster (up to three coats, each with its own mix and thickness), floor screed, tiles and paint.</li>
+<li><b>Roofs</b>: pitched roofs — gable, hip or lean-to — giving sheets, ridge caps, rafters, purlins, fascia, wall plate, screws, hurricane straps, nails and gutters; and flat concrete roofs with screed and waterproofing.</li></ul>
+<p>Tap <b>Edit</b> on an item to change its sizes, mix ratios and allowances. Every item starts with typical values; change them to match the job and the drawings. The <b>Materials list</b> adds everything together. Cement is given in bags of the size you choose. Sand, stone and marl are in m³ with cubic yards underneath. Earthworks are listed separately: excavation, backfill and the soil to cart away.</p>
+<p>Type a rate beside any material to cost it in J$. <b>Export for TALLYMARK</b> saves a spreadsheet you can import into a TALLYMARK bill with <b>Import GIRDER quantities</b>. <b>Send to a supplier</b> shares the list by WhatsApp or email, and <b>Print</b> prints the work measured and the materials list.</p>
+<p>The mix quantities use the standard dry-volume method (1.54 for concrete, 1.33 for mortar) with cement at 1,440 kg/m³, so a cubic metre of 1:2:4 concrete takes about 317 kg of cement, 0.44 m³ of sand and 0.88 m³ of stone. Actual use depends on the materials and the workmanship.</p>
 </div></details>
 <details class="info"><summary>Getting started</summary><div>
 <p>GIRDER prepares structural and site engineering calculations for construction projects. Each project has one design code, and every calculation in the project is done to that code.</p>
@@ -3892,6 +4300,140 @@ function guideChecks() {
     '<button class="btn light" id="gclr">Clear all ticks</button>';
   document.querySelectorAll('[data-k]').forEach((cb) => { cb.onchange = () => { const S = guideState(); S.chk = S.chk || {}; S.chk[cb.dataset.k] = cb.checked; guideSave(S); cb.parentElement.classList.toggle('on', cb.checked); }; });
   $('#gclr').onclick = () => { const S = guideState(); S.chk = {}; guideSave(S); guideChecks(); };
+}
+
+// ---------------------------------------------------------------- MATERIALS ESTIMATOR
+const M = window.MAT;
+const MGROUPS = ['Foundations', 'Concrete', 'Walls and finishes', 'Roofs'];
+const nfm = (x, dp) => (isFinite(x) ? Number(x).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: dp === undefined ? 2 : dp }) : '—');
+const qfmt = (t) => /bags|sheets|pieces|no\.|^m$/.test(t.unit) ? nfm(Math.ceil(t.qty), 0) : nfm(t.qty, t.qty >= 100 ? 0 : 2);
+function estimates() { DB.estimates = DB.estimates || []; return DB.estimates; }
+let estTimer = null;
+function estSave(E1) {
+  E1.updated = new Date().toISOString();
+  const L = estimates(), i = L.findIndex((x) => x.id === E1.id);
+  if (i < 0) L.push(E1); else if (L[i] !== E1) L[i] = E1; // a sync may have reloaded the list while editing
+  clearTimeout(estTimer); estTimer = setTimeout(() => save(), 150);
+}
+
+function viewMaterials(id) {
+  if (id) { const E1 = estimates().find((e) => e.id === id); if (E1) return viewEstimate(E1); }
+  const list = estimates().slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+  let h = '<div class="row" style="justify-content:space-between"><h1>Materials estimates</h1><button class="btn" id="mnew">＋ New materials estimate</button></div>' +
+    info('What this does', 'Build a list of the work — foundations, floor slab, walls, render, roof and so on — with its sizes and mix ratios. GIRDER works out the materials for each piece and adds them into one list: cement bags, sand, stone, marl, blocks, roof sheets, timber, screws and straps, paint and tiles, plus the digging, backfill and spoil to cart away. Add your prices to cost it, export it to TALLYMARK, or send the list to a supplier.');
+  if (!list.length) h += '<div class="card empty"><h2>No estimates yet</h2><p>Start one for a building or a job.</p></div>';
+  h += '<div class="grid g2">' + list.map((e) => {
+    const P = DB.projects.find((p) => p.id === e.projectId);
+    const t = M.totals(e.items || [], e.bag || 42.5), c = t.find((x) => x.k === 'cement');
+    return '<div class="card proj" data-e="' + e.id + '"><h2>' + esc(e.name) + '</h2><div class="muted">' + (P ? esc(P.name) + ' · ' : '') + (e.items || []).length + ' item' + ((e.items || []).length === 1 ? '' : 's') + ' · updated ' + fmtDate(e.updated) + '</div>' +
+      (c ? '<div class="row" style="margin-top:8px"><span class="pill navy">' + nfm(c.qty, 0) + ' bags cement</span></div>' : '') + '</div>';
+  }).join('') + '</div>';
+  shell('materials', h);
+  document.querySelectorAll('[data-e]').forEach((el) => { el.onclick = () => go('#/materials/' + el.dataset.e); });
+  $('#mnew').onclick = () => {
+    const P = DB.projects[0];
+    const e = { id: uid(), name: 'Materials estimate ' + (estimates().length + 1), projectId: '', bag: 42.5, items: [], rates: {}, created: new Date().toISOString(), updated: new Date().toISOString() };
+    estimates().push(e); save(); go('#/materials/' + e.id);
+  };
+}
+
+function itemFieldsHtml(it) {
+  const K = M.KINDS[it.kind], v = {};
+  K.fields.forEach((f) => { if (f.k) v[f.k] = it.v[f.k] !== undefined ? it.v[f.k] : f.def; });
+  let h = '<div class="fg">';
+  for (const f of K.fields) {
+    if (f.show && !f.show(v)) continue;
+    if (f.h) { h += '</div><h3>' + esc(f.h) + '</h3><div class="fg">'; continue; }
+    const lab = '<span>' + esc(f.label) + (f.unit ? ' <em>(' + esc(f.unit) + ')</em>' : '') + '</span>';
+    if (f.t === 'sel') h += '<label class="f">' + lab + '<select data-f="' + f.k + '">' + f.opts.map(([o, l]) => '<option value="' + esc(o) + '"' + (String(v[f.k]) === String(o) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
+    else h += '<label class="f">' + lab + '<input data-f="' + f.k + '" inputmode="decimal" value="' + esc(v[f.k]) + '"' + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + '></label>';
+  }
+  return h + '</div>';
+}
+function itemCard(it, open) {
+  const K = M.KINDS[it.kind], r = M.calcItem(it);
+  return '<div class="card mitem" data-it="' + it.id + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div style="min-width:0"><div class="muted" style="font-size:12px">' + esc(K.icon + ' ' + K.label) + '</div>' +
+    '<input class="mname" data-name value="' + esc(it.name || K.label.split(' (')[0]) + '"></div>' +
+    '<div class="row" style="flex-wrap:nowrap"><button class="btn light sm" data-tog>' + (open ? 'Done' : 'Edit') + '</button><button class="x" data-dup title="Duplicate">⧉</button><button class="x" data-rm title="Remove">✕</button></div></div>' +
+    '<div class="mwork">' + r.work.map(([a, b]) => '<div><span>' + esc(a) + '</span> ' + esc(b) + '</div>').join('') + '</div>' +
+    (open ? '<div class="mfields">' + itemFieldsHtml(it) + '</div>' : '') + '</div>';
+}
+
+function viewEstimate(E1) {
+  E1.items = E1.items || []; E1.rates = E1.rates || {};
+  const openSet = new Set(JSON.parse(sessionStorage.getItem('girder.mopen') || '[]'));
+  const pOpts = [['', 'Not linked to a project']].concat(DB.projects.map((p) => [p.id, p.name]));
+  let h = '<div class="muted"><a href="#/materials">Materials estimates</a></div>' +
+    '<div class="row" style="justify-content:space-between;margin:4px 0 10px"><input id="ename" class="ename" value="' + esc(E1.name) + '"><div class="row"><button class="btn" id="madd">＋ Add work</button><button class="btn red sm" id="edel">Delete</button></div></div>' +
+    '<div class="fg" style="max-width:640px">' + '<label class="f"><span>Project</span><select id="eproj">' + pOpts.map(([v, l]) => '<option value="' + esc(v) + '"' + (v === (E1.projectId || '') ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span>Cement bag</span><select id="ebag">' + [['42.5', '42.5 kg'], ['50', '50 kg'], ['42.6', '94 lb']].map(([v, l]) => '<option value="' + v + '"' + (String(E1.bag || 42.5) === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label></div>' +
+    '<div class="calc mcols"><div id="mitems"></div><div id="mtot" class="res"></div></div>';
+  shell('materials', h);
+  const paintItems = () => {
+    $('#mitems').innerHTML = E1.items.length ? E1.items.map((it) => itemCard(it, openSet.has(it.id))).join('') : '<div class="card empty"><h2>Add the work</h2><p>Start with what you are building, for example a strip foundation, the floor slab, the block walls, render and the roof.</p><button class="btn" id="madd2">＋ Add work</button></div>';
+    if ($('#madd2')) $('#madd2').onclick = addWork;
+    bindItems();
+  };
+  const paintTotals = () => {
+    const T = M.totals(E1.items, +E1.bag || 42.5);
+    const mats = T.filter((t) => !t.earth), earth = T.filter((t) => t.earth);
+    let sum = 0, priced = 0;
+    const row = (t) => {
+      const key = t.k + '|' + t.unit.split(' (')[0], rate = E1.rates[key], amt = isFinite(parseFloat(rate)) ? parseFloat(rate) * (/bags|sheets|pieces|no\./.test(t.unit) ? Math.ceil(t.qty) : t.qty) : NaN;
+      if (isFinite(amt)) { sum += amt; priced++; }
+      return '<tr><td><b>' + esc(t.name) + '</b><div class="muted" style="font-size:11.5px">' + esc(t.from.join('; ')) + '</div></td><td class="v">' + qfmt(t) + '</td><td>' + esc(t.unit) + (t.unit === 'm³' ? '<div class="muted" style="font-size:11.5px">' + nfm(t.qty / M.YD3, 2) + ' yd³</div>' : '') + (t.kg ? '<div class="muted" style="font-size:11.5px">' + nfm(t.kg, 0) + ' kg</div>' : '') + '</td>' +
+        '<td><input class="mrate" data-rate="' + esc(key) + '" inputmode="decimal" value="' + esc(rate == null ? '' : rate) + '" placeholder="rate"></td><td class="v">' + (isFinite(amt) ? 'J$' + nfm(amt, 0) : '') + '</td></tr>';
+    };
+    $('#mtot').innerHTML = !T.length ? '<div class="card muted">The materials list appears here.</div>' :
+      '<div class="card" style="padding:0;overflow:auto"><div style="padding:14px 16px 4px"><h2 style="margin:0">Materials list</h2><div class="muted">Quantities include the waste allowances set on each item. Rates are optional (J$ per unit).</div></div>' +
+      '<table class="mtable"><tr><th>Material</th><th>Quantity</th><th>Unit</th><th>Rate</th><th>Amount</th></tr>' + mats.map(row).join('') +
+      (earth.length ? '<tr class="hd"><td colspan="5">Earthworks</td></tr>' + earth.map(row).join('') : '') +
+      (priced ? '<tr><td colspan="4"><b>Total of priced items</b></td><td class="v" style="font-size:16px">J$' + nfm(sum, 0) + '</td></tr>' : '') + '</table>' +
+      '<div class="row" style="padding:12px 16px"><button class="btn" id="mcsv">Export for TALLYMARK (CSV)</button><button class="btn sec" id="mprint">Print</button><button class="btn light" id="mshare">Send to a supplier</button></div></div>';
+    document.querySelectorAll('[data-rate]').forEach((el) => { el.onchange = () => { const v = el.value.trim(); if (v === '') delete E1.rates[el.dataset.rate]; else E1.rates[el.dataset.rate] = v; estSave(E1); paintTotals(); }; });
+    if (!T.length) return;
+    $('#mcsv').onclick = () => {
+      const rows = [['Item', 'Unit', 'Quantity', 'From']].concat(T.map((t) => [t.name, t.unit.replace(/ \(.*\)/, '').replace('bags', 'bags'), /bags|sheets|pieces|no\./.test(t.unit) ? Math.ceil(t.qty) : Math.round(t.qty * 100) / 100, t.from.join('; ')]));
+      download((E1.name || 'Materials').replace(/[^\w\- ]+/g, '') + ' - materials.csv', rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv');
+    };
+    const text = () => E1.name + '\n' + mats.map((t) => '• ' + t.name + ': ' + qfmt(t) + ' ' + t.unit + (t.unit === 'm³' ? ' (' + nfm(t.qty / M.YD3, 1) + ' yd³)' : '')).join('\n');
+    $('#mshare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: E1.name, text: text() }); else { await navigator.clipboard.writeText(text()); toast('Copied — paste it into WhatsApp or an email'); } } catch (e) { /* cancelled */ } };
+    $('#mprint').onclick = () => {
+      const P = DB.projects.find((p) => p.id === E1.projectId);
+      $('#print').innerHTML = '<div style="font-size:18px;font-weight:800;letter-spacing:2px;margin-bottom:6px">GIRDER — MATERIALS ESTIMATE</div>' +
+        '<div class="ph"><div><b>Estimate</b>' + esc(E1.name) + '</div><div><b>Project</b>' + esc(P ? P.name : '—') + '</div><div><b>Prepared by</b>' + esc(DB.settings.name) + '<br>' + fmtDate(new Date().toISOString()) + '</div></div>' +
+        '<h3>Work measured</h3><table><tr><th>Item</th><th>Measured</th></tr>' + E1.items.map((it) => { const r = M.calcItem(it); return '<tr><td><b>' + esc(it.name || M.KINDS[it.kind].label) + '</b></td><td>' + r.work.map(([a, b]) => esc(a) + ': ' + esc(b)).join('<br>') + '</td></tr>'; }).join('') + '</table>' +
+        '<h3>Materials</h3><table><tr><th>Material</th><th>Quantity</th><th>Unit</th><th>Rate</th><th>Amount</th></tr>' + T.map((t) => { const key = t.k + '|' + t.unit.split(' (')[0], rate = parseFloat(E1.rates[key]), q = /bags|sheets|pieces|no\./.test(t.unit) ? Math.ceil(t.qty) : t.qty; return '<tr><td>' + esc(t.name) + '</td><td>' + qfmt(t) + '</td><td>' + esc(t.unit) + (t.unit === 'm³' ? ' (' + nfm(t.qty / M.YD3, 2) + ' yd³)' : '') + '</td><td>' + (isFinite(rate) ? 'J$' + nfm(rate, 2) : '') + '</td><td>' + (isFinite(rate) ? 'J$' + nfm(rate * q, 0) : '') + '</td></tr>'; }).join('') + (priced ? '<tr><td colspan="4"><b>Total of priced items</b></td><td><b>J$' + nfm(sum, 0) + '</b></td></tr>' : '') + '</table>' +
+        '<div class="pfoot">Quantities are estimates from the sizes and mix ratios shown, with the waste allowances set on each item. Prepared with GIRDER ' + APP_VERSION + '.</div>';
+      setTimeout(() => window.print(), 50);
+    };
+  };
+  function bindItems() {
+    document.querySelectorAll('.mitem').forEach((card) => {
+      const it = E1.items.find((x) => x.id === card.dataset.it); if (!it) return;
+      const refresh = (full) => { if (full) { card.outerHTML = itemCard(it, openSet.has(it.id)); bindItems(); } else { const r = M.calcItem(it); card.querySelector('.mwork').innerHTML = r.work.map(([a, b]) => '<div><span>' + esc(a) + '</span> ' + esc(b) + '</div>').join(''); } paintTotals(); };
+      card.querySelector('[data-name]').onchange = (e) => { it.name = e.target.value; estSave(E1); paintTotals(); };
+      card.querySelector('[data-tog]').onclick = () => { openSet.has(it.id) ? openSet.delete(it.id) : openSet.add(it.id); sessionStorage.setItem('girder.mopen', JSON.stringify([...openSet])); refresh(true); };
+      card.querySelector('[data-rm]').onclick = () => confirmBox('Remove <b>' + esc(it.name || M.KINDS[it.kind].label) + '</b> from this estimate?', 'Remove', () => { E1.items = E1.items.filter((x) => x !== it); estSave(E1); paintItems(); paintTotals(); });
+      card.querySelector('[data-dup]').onclick = () => { const c = JSON.parse(JSON.stringify(it)); c.id = uid(); c.name = (it.name || M.KINDS[it.kind].label.split(' (')[0]) + ' (copy)'; E1.items.splice(E1.items.indexOf(it) + 1, 0, c); openSet.add(c.id); estSave(E1); paintItems(); paintTotals(); };
+      card.querySelectorAll('[data-f]').forEach((el) => {
+        const upd = (full) => { it.v[el.dataset.f] = el.value; estSave(E1); refresh(full); };
+        if (el.tagName === 'SELECT') el.onchange = () => upd(true); else { el.oninput = () => upd(false); }
+      });
+    });
+  }
+  function addWork() {
+    modal('<h2>Add work</h2><div class="madd">' + MGROUPS.map((g) => '<h3>' + esc(g) + '</h3>' + Object.entries(M.KINDS).filter(([, K]) => K.group === g).map(([k, K]) => '<button class="btn sec" data-k="' + k + '">' + esc(K.icon + ' ' + K.label) + '</button>').join('')).join('') + '</div><button class="btn light" data-n style="margin-top:12px">Cancel</button>', (bg, close) => {
+      bg.querySelector('[data-n]').onclick = close;
+      bg.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { close(); const it = { id: uid(), kind: b.dataset.k, name: M.KINDS[b.dataset.k].label.split(' (')[0], v: {} }; E1.items.push(it); openSet.add(it.id); sessionStorage.setItem('girder.mopen', JSON.stringify([...openSet])); estSave(E1); paintItems(); paintTotals(); setTimeout(() => { const c = document.querySelector('[data-it="' + it.id + '"]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); }; });
+    });
+  }
+  $('#madd').onclick = addWork;
+  $('#ename').onchange = () => { E1.name = $('#ename').value.trim() || E1.name; estSave(E1); };
+  $('#eproj').onchange = () => { E1.projectId = $('#eproj').value; estSave(E1); };
+  $('#ebag').onchange = () => { E1.bag = +$('#ebag').value; estSave(E1); paintTotals(); };
+  $('#edel').onclick = () => confirmBox('Delete the estimate <b>' + esc(E1.name) + '</b>?', 'Delete', () => { DB.estimates = estimates().filter((x) => x !== E1); markDeleted(E1.id); save(); go('#/materials'); });
+  paintItems(); paintTotals();
 }
 
 // ---------------------------------------------------------------- start
