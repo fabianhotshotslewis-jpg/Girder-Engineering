@@ -49,12 +49,12 @@ function selectCode(project) {
 
 // ---------------------------------------------------------------- bars
 const BARS = {
-  metric: [10, 12, 16, 20, 25, 32].map((d) => ({ id: String(d), label: d + ' mm', d, a: Math.PI * d * d / 4 })),
+  metric: [8, 10, 12, 16, 20, 25, 32].map((d) => ({ id: String(d), label: d + ' mm', d, a: Math.PI * d * d / 4 })),
   imperial: [['#3', 9.5, 71], ['#4', 12.7, 129], ['#5', 15.9, 199], ['#6', 19.1, 284], ['#7', 22.2, 387], ['#8', 25.4, 510], ['#9', 28.7, 645]].map(([id, d, a]) => ({ id, label: id + ' (' + d + ' mm)', d, a }))
 };
 function bar(id) {
   const all = BARS.metric.concat(BARS.imperial);
-  return all.find((b) => b.id === String(id)) || BARS.metric[2];
+  return all.find((b) => b.id === String(id)) || BARS.metric.find((b) => b.id === '16');
 }
 
 // ---------------------------------------------------------------- helpers
@@ -180,10 +180,16 @@ function beamShear(code, R, V, b, d, h, Ast, fc, fyv, legs, linkId) {
     R.check('Section size for shear', 'Vs = ' + fmt(Vs / 1e3, 1) + ' kN', '≤ 0.66√f\'c b d = ' + fmt(Vsmax / 1e3, 1) + ' kN', Vs <= Vsmax, 'ACI 318-19 22.5.1.2', Vs > Vsmax ? 'Increase section size.' : '');
     ok = Vs <= Vsmax;
     const avmin = Math.max(0.062 * sf, 0.35) * b / fyt;
-    AsvS = Math.max(Vs / (fyt * d), avmin);
-    R.step('Av/s required', 'max(Vs/(fyt d), Av,min/s)', fmt(AsvS, 3) + ' mm²/mm', 'ACI 318-19 22.5.8.5, 9.6.3.4');
-    smax = Vs > 0.33 * sf * b * d ? Math.min(d / 4, 300) : Math.min(d / 2, 600);
-    R.step('Maximum link spacing', Vs > 0.33 * sf * b * d ? 'd/4 ≤ 300' : 'd/2 ≤ 600', fmt(smax, 0) + ' mm', 'ACI 318-19 9.7.6.2.2');
+    if (Vn <= phi * Vc && h <= 250) {
+      // shallow members (lintels): no minimum shear reinforcement needed where Vu ≤ φVc
+      AsvS = 1e-6; smax = Math.max(d, 150);
+      R.step('Shear reinforcement', 'Vu ≤ φVc and h ≤ 250 mm: not required by the code', 'nominal links to hold the bars', 'ACI 318-19 Table 9.6.3.1(b)');
+    } else {
+      AsvS = Math.max(Vs / (fyt * d), avmin);
+      R.step('Av/s required', 'max(Vs/(fyt d), Av,min/s)', fmt(AsvS, 3) + ' mm²/mm', 'ACI 318-19 22.5.8.5, 9.6.3.4');
+      smax = Vs > 0.33 * sf * b * d ? Math.min(d / 4, 300) : Math.min(d / 2, 600);
+      R.step('Maximum link spacing', Vs > 0.33 * sf * b * d ? 'd/4 ≤ 300' : 'd/2 ≤ 600', fmt(smax, 0) + ' mm', 'ACI 318-19 9.7.6.2.2');
+    }
     R.out.shearCap = (phi * (Vc + 0)) / 1e3;
   } else if (code === 'BS') {
     const v = Vn / (b * d), vmax = Math.min(0.8 * Math.sqrt(fc), 5);

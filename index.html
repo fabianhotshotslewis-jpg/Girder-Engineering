@@ -188,6 +188,31 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 .qbad li{color:#B91C1C;font-weight:600;margin-bottom:4px}
 .qgood li{color:#15803D;margin-bottom:3px}
 
+/* drawing check */
+.dwrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+.dview{position:sticky;top:10px;padding:10px}
+.dtools{gap:6px;align-items:center;margin-bottom:8px}
+.dscroll{overflow:auto;max-height:78vh;border:1px solid var(--line);border-radius:8px;background:#E5E7EB}
+.dpage{position:relative;margin:0 auto;background:#fff}
+.dpage canvas,.dpage img{display:block}
+.dhl{position:absolute;border:3px solid #DC2626;background:rgba(253,224,71,.35);border-radius:4px;pointer-events:none;animation:dhl 1.2s ease-in-out 2}
+@keyframes dhl{50%{border-color:#F97316}}
+.ditem{border-left:8px solid var(--line);padding:12px 14px}
+.ditem.ok{border-left-color:var(--ok)}.ditem.bad{border-left-color:var(--bad)}.ditem.warn{border-left-color:var(--warn)}
+.dihead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:16px}
+.didrawn{margin:6px 0;font-size:14px;color:#1F2937}
+.dmiss{background:#FEF3C7;color:#78350F;border:1px solid #F59E0B;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;margin-top:6px}
+.ditem input.dneed{border:2px solid #F59E0B;background:#FFFBEB}
+.dnotes{background:#E0F2FE;border:1px solid #0284C7;color:#0C4A6E;font-size:14px}
+.dsrc{font-size:12.5px;margin:6px 0 8px;word-break:break-word}
+.drow{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0;font-size:13px}
+.drt{cursor:pointer;word-break:break-word}
+#dsearch{width:100%;margin-bottom:6px}
+table.drep td{vertical-align:top}
+table.drep tr.bad td{background:#FEE2E2}table.drep tr.warn td{background:#FEF3C7}table.drep tr.ok td{background:#DCFCE7}
+@media print{table.drep tr td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media (max-width:900px){.dwrap{grid-template-columns:minmax(0,1fr)}.dview{position:static}.dscroll{max-height:60vh}}
+
 </style>
 </head>
 <body>
@@ -245,12 +270,12 @@ function selectCode(project) {
 
 // ---------------------------------------------------------------- bars
 const BARS = {
-  metric: [10, 12, 16, 20, 25, 32].map((d) => ({ id: String(d), label: d + ' mm', d, a: Math.PI * d * d / 4 })),
+  metric: [8, 10, 12, 16, 20, 25, 32].map((d) => ({ id: String(d), label: d + ' mm', d, a: Math.PI * d * d / 4 })),
   imperial: [['#3', 9.5, 71], ['#4', 12.7, 129], ['#5', 15.9, 199], ['#6', 19.1, 284], ['#7', 22.2, 387], ['#8', 25.4, 510], ['#9', 28.7, 645]].map(([id, d, a]) => ({ id, label: id + ' (' + d + ' mm)', d, a }))
 };
 function bar(id) {
   const all = BARS.metric.concat(BARS.imperial);
-  return all.find((b) => b.id === String(id)) || BARS.metric[2];
+  return all.find((b) => b.id === String(id)) || BARS.metric.find((b) => b.id === '16');
 }
 
 // ---------------------------------------------------------------- helpers
@@ -376,10 +401,16 @@ function beamShear(code, R, V, b, d, h, Ast, fc, fyv, legs, linkId) {
     R.check('Section size for shear', 'Vs = ' + fmt(Vs / 1e3, 1) + ' kN', '≤ 0.66√f\'c b d = ' + fmt(Vsmax / 1e3, 1) + ' kN', Vs <= Vsmax, 'ACI 318-19 22.5.1.2', Vs > Vsmax ? 'Increase section size.' : '');
     ok = Vs <= Vsmax;
     const avmin = Math.max(0.062 * sf, 0.35) * b / fyt;
-    AsvS = Math.max(Vs / (fyt * d), avmin);
-    R.step('Av/s required', 'max(Vs/(fyt d), Av,min/s)', fmt(AsvS, 3) + ' mm²/mm', 'ACI 318-19 22.5.8.5, 9.6.3.4');
-    smax = Vs > 0.33 * sf * b * d ? Math.min(d / 4, 300) : Math.min(d / 2, 600);
-    R.step('Maximum link spacing', Vs > 0.33 * sf * b * d ? 'd/4 ≤ 300' : 'd/2 ≤ 600', fmt(smax, 0) + ' mm', 'ACI 318-19 9.7.6.2.2');
+    if (Vn <= phi * Vc && h <= 250) {
+      // shallow members (lintels): no minimum shear reinforcement needed where Vu ≤ φVc
+      AsvS = 1e-6; smax = Math.max(d, 150);
+      R.step('Shear reinforcement', 'Vu ≤ φVc and h ≤ 250 mm: not required by the code', 'nominal links to hold the bars', 'ACI 318-19 Table 9.6.3.1(b)');
+    } else {
+      AsvS = Math.max(Vs / (fyt * d), avmin);
+      R.step('Av/s required', 'max(Vs/(fyt d), Av,min/s)', fmt(AsvS, 3) + ' mm²/mm', 'ACI 318-19 22.5.8.5, 9.6.3.4');
+      smax = Vs > 0.33 * sf * b * d ? Math.min(d / 4, 300) : Math.min(d / 2, 600);
+      R.step('Maximum link spacing', Vs > 0.33 * sf * b * d ? 'd/4 ≤ 300' : 'd/2 ≤ 600', fmt(smax, 0) + ' mm', 'ACI 318-19 9.7.6.2.2');
+    }
     R.out.shearCap = (phi * (Vc + 0)) / 1e3;
   } else if (code === 'BS') {
     const v = Vn / (b * d), vmax = Math.min(0.8 * Math.sqrt(fc), 5);
@@ -2216,7 +2247,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API; else 
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -2282,7 +2313,10 @@ function mergeDB(local, remote) {
   const es = {};
   for (const e of (remote.estimates || []).concat(local.estimates || [])) { if (!es[e.id] || newer(e.updated, es[e.id].updated)) es[e.id] = e; }
   const estimates = Object.values(es).filter(alive);
-  return Object.assign({}, local, { projects, estimates, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+  const ds = {};
+  for (const e of (remote.drawings || []).concat(local.drawings || [])) { if (!ds[e.id] || newer(e.updated, ds[e.id].updated)) ds[e.id] = e; }
+  const drawings = Object.values(ds).filter(alive);
+  return Object.assign({}, local, { projects, estimates, drawings, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
 }
 async function syncNow(manual) {
   const code = syncCfg().code;
@@ -2293,13 +2327,13 @@ async function syncNow(manual) {
   try {
     load();
     const remote = await sbGet(code);
-    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.deleted || []);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.deleted || []);
     const merged = mergeDB(DB, remote);
-    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.deleted || []);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.deleted || []);
     DB = merged;
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
-    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], deleted: DB.deleted || [] };
-    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
     syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
     syncSet({ last: new Date().toISOString() });
     if (changedHere && canRerender()) render(); else paintSync();
@@ -2824,7 +2858,7 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/quick" class="' + (active === 'quick' ? 'on' : '') + '">Quick design</a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/quick" class="' + (active === 'quick' ? 'on' : '') + '">Quick design</a><a href="#/drawings" class="' + (active === 'drawings' ? 'on' : '') + '">Drawing check</a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
   paintSync();
 }
@@ -2840,6 +2874,7 @@ function render() {
   if (r[0] === 'guide') return viewGuide(r[1], r[2]);
   if (r[0] === 'materials') return viewMaterials(r[1]);
   if (r[0] === 'quick') return viewQuick(r[1], r[2]);
+  if (r[0] === 'drawings') return viewDrawings(r[1], r[2]);
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -2877,7 +2912,7 @@ function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morni
 function viewHome() {
   const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
-  h += '<div class="ghome"><a href="#/quick/footing/design" class="ghbtn"><b>🛠 Design it for me</b><span>Footings, columns, beams, lintels and slabs: sizes, steel, concrete</span></a><a href="#/quick/footing/check" class="ghbtn"><b>📐 Check a design</b><span>Enter what the drawing shows — PASS or FAIL and why</span></a><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
+  h += '<div class="ghome"><a href="#/quick/footing/design" class="ghbtn"><b>🛠 Design it for me</b><span>Footings, columns, beams, lintels and slabs: sizes, steel, concrete</span></a><a href="#/drawings" class="ghbtn"><b>📄 Check a drawing (PDF)</b><span>Upload the structural drawing — GIRDER reads the schedules and checks every element</span></a><a href="#/quick/footing/check" class="ghbtn"><b>📐 Check a design</b><span>Enter what the drawing shows — PASS or FAIL and why</span></a><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
   if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
   h += '<div class="grid g2">';
   for (const p of ps) {
@@ -3381,6 +3416,16 @@ function paintSyncBox() {
 }
 
 const MANUAL = `
+<details class="info"><summary>Checking a structural drawing (PDF)</summary><div>
+<p>Open <b>Drawing check</b> and tap <b>Upload a drawing</b>. Choose the structural drawing as a PDF, or a photo of it. GIRDER shows the drawing on the left and lists every footing, column, beam, lintel and slab it found on the right.</p>
+<p><b>What GIRDER reads:</b> element marks such as F1, C1, B1, GB1, L1 and S1 with their sizes (1500 x 1500 x 300, 230x450, 12" x 12"), the bars (4-Y16, 3T20, 4#5, Y12@150, #4@12", R10@200 links), and from the general notes the concrete strength, the cover, the allowable soil bearing pressure and the design code. The soil bearing pressure and design code it finds are put into the building details.</p>
+<p><b>Building details:</b> open the Building bar above the drawing and describe the building (use, storeys, roof, column spacing). The loads on each element are worked out from these.</p>
+<p><b>The results:</b> each element shows <b>PASS</b>, <b>FAIL</b> with the reason, or <b>CHECK</b> when something it needs is not on the drawing — usually the span of a beam or slab, which is on the plans rather than in the schedule. Tap <b>Details and edit</b> to enter it; the boxes still needing a value are outlined in orange, and boxes marked "from drawing" were read from the drawing. <b>Show on drawing</b> highlights the line the element was read from. A failed element also shows what would work.</p>
+<p><b>Scanned drawings and photos</b> have no text in them. Tap <b>Read a scanned drawing</b> to read them with text recognition; this needs an internet connection and takes a minute or two a page. Check what it finds against the drawing.</p>
+<p><b>Anything missed:</b> open <b>Text on the drawing</b>, search for the mark, and tap <b>+ Check this</b> beside the line. Or tap <b>+ Add an element by hand</b> and type the sizes and bars while looking at the drawing.</p>
+<p><b>Report</b> gives one page listing every element, what is drawn and the result, to print, save as PDF or share. Drawing checks sync between your devices with your projects; the drawing file itself stays on the device it was uploaded on, and you can attach the same file on another device to see it there.</p>
+<p>The loads are estimated from the building details, not taken from the engineer's calculations. A FAIL is a reason to ask the design engineer to show how the element was designed, not proof of an error.</p>
+</div></details>
 <details class="info"><summary>Quick design and checking a drawing</summary><div>
 <p><b>Quick design</b> designs a pad footing, column, beam, lintel or slab from a few plain facts. First open <b>Building</b> and say what the building is: its use (for example classrooms), number of storeys, sheet or concrete roof, column spacing, slab thickness, whether block walls sit on the beams, the soil bearing pressure and whether it is near the sea. GIRDER uses these to work out the load on the element.</p>
 <p><b>Design it for me</b>: enter the sizes you have in mind. GIRDER designs the element to the chosen code. If the sizes do not work, it changes them and says why — for example a footing that is too thin for the column to sit on without punching through. You get what to build (size, bars and spacing, links, cover), the concrete strength, the concrete volume, the steel weight and the cement, sand and stone if it is mixed on site. <b>Save to a project</b> adds it to the project's calculation register; <b>Add to a materials estimate</b> adds the concrete to an estimate.</p>
@@ -4763,7 +4808,7 @@ function qFieldsHtml(list, vals, prefix) {
   const sys = DB.settings.bars === 'imperial' ? 'imperial' : 'metric', BO = E.BARS[sys].map((b) => [b.id, b.label]);
   return '<div class="fg">' + list.map(([k, label, unit, def, opts]) => {
     const val = vals[k] !== undefined ? vals[k] : (unit === 'bar' ? barsFor(sys, [def])[0] : def);
-    if (unit === 'sel' || unit === 'bar') { const o = unit === 'bar' ? BO : opts; return '<label class="f"><span>' + esc(label) + '</span><select data-' + prefix + '="' + k + '">' + o.map(([a, l]) => '<option value="' + esc(a) + '"' + (String(val) === String(a) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'; }
+    if (unit === 'sel' || unit === 'bar') { const o = unit === 'bar' ? (BO.some((x) => x[0] === String(val)) ? BO : [[String(val), E.bar(val).label]].concat(BO)) : opts; return '<label class="f"><span>' + esc(label) + '</span><select data-' + prefix + '="' + k + '">' + o.map(([a, l]) => '<option value="' + esc(a) + '"' + (String(val) === String(a) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'; }
     return '<label class="f"><span>' + esc(label) + (unit ? ' <em>(' + esc(unit) + ')</em>' : '') + '</span><input data-' + prefix + '="' + k + '" inputmode="decimal" value="' + esc(val) + '"></label>';
   }).join('') + '</div>';
 }
@@ -4783,8 +4828,8 @@ function ctxHtml(ctx) {
     '<label class="f"><span>Near the sea (within about 1 km)</span><select data-c="coastal"><option value="no"' + (ctx.coastal !== 'yes' ? ' selected' : '') + '>No</option><option value="yes"' + (ctx.coastal === 'yes' ? ' selected' : '') + '>Yes</option></select></label>' +
     '</div><p class="muted" style="margin:4px 0 0">Loads used: floors ' + E.fmt(L.floorD, 2) + ' kPa dead + ' + E.fmt(L.floorL, 2) + ' kPa live; roof ' + E.fmt(L.roofD, 2) + ' kPa dead + ' + E.fmt(L.roofL, 2) + ' kPa live. Soil bearing ' + ctx.qa + ' kPa is an assumption unless it comes from the soil report.</p></div></details>';
 }
-function bindCtx(after) {
-  document.querySelectorAll('[data-c]').forEach((el) => { el.onchange = () => { const s = qStore(); s.ctx = Object.assign(qCtx(), { [el.dataset.c]: el.value }); s.ctxOpen = true; qSave(s); after(); }; });
+function bindCtx(after, set) {
+  document.querySelectorAll('[data-c]').forEach((el) => { el.onchange = () => { if (set) { set(el.dataset.c, el.value); after(); return; } const s = qStore(); s.ctx = Object.assign(qCtx(), { [el.dataset.c]: el.value }); s.ctxOpen = true; qSave(s); after(); }; });
   const det = document.querySelector('.qctx'); if (det) det.ontoggle = () => qSave({ ctxOpen: det.open });
 }
 const QTABS = [['footing', 'Pad footing'], ['column', 'Column'], ['beam', 'Beam'], ['lintel', 'Lintel'], ['slab', 'Slab']];
@@ -4870,6 +4915,654 @@ function bindQRes(el, ctx, v, d, mode) {
       bg.querySelector('[data-n]').onclick = close; bg.querySelectorAll('[data-ee]').forEach((b) => { b.onclick = () => { close(); addTo(list.find((e) => e.id === b.dataset.ee)); }; });
     });
   };
+}
+
+// ---------------------------------------------------------------- DRAWING TEXT READER
+// Reads the text of a structural drawing (schedules, notes, callouts) and pulls out the
+// elements GIRDER can check: pad footings, columns, beams, lintels and slabs, with their
+// sizes, bars, concrete strength and cover. Pure functions: no screen code here.
+const DP = (() => {
+  const IN = 25.4;
+  // Join text pieces that sit on the same line of a page into rows
+  function rows(items) {
+    const byPage = {};
+    for (const it of items) { if (!it.str || !it.str.trim()) continue; (byPage[it.page] = byPage[it.page] || []).push(it); }
+    const out = [];
+    for (const pg of Object.keys(byPage)) {
+      const list = byPage[pg].sort((a, b) => b.y - a.y || a.x - b.x), groups = [];
+      for (const it of list) {
+        const h = Math.max(it.h || 8, 4), g = groups.find((r) => Math.abs(r.y - it.y) < h * 0.55);
+        if (g) g.items.push(it); else groups.push({ y: it.y, h, items: [it] });
+      }
+      for (const g of groups) {
+        g.items.sort((a, b) => a.x - b.x);
+        // split a line into separate rows where there is a wide gap (two notes side by side)
+        let cur = [];
+        const flush = () => { if (!cur.length) return; const x1 = cur[0].x, last = cur[cur.length - 1]; out.push({ page: +pg, y: g.y, h: g.h, x: x1, x2: last.x + (last.w || last.str.length * g.h * 0.5), text: cur.map((c) => c.str).join(' ').replace(/\s+/g, ' ').trim() }); cur = []; };
+        for (const it of g.items) {
+          if (cur.length) { const p = cur[cur.length - 1], gap = it.x - (p.x + (p.w || p.str.length * g.h * 0.5)); if (gap > g.h * 12) flush(); }
+          cur.push(it);
+        }
+        flush();
+      }
+    }
+    return out.sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);
+  }
+
+  // ---- numbers and units
+  function feetIn(t) { // 5'-0", 1'-6 1/2", 12", 4 1/2"
+    let m = t.match(/^(\d+)\s*'\s*-?\s*(\d+(?:\.\d+)?)?(?:\s+(\d)\/(\d))?\s*"?$/);
+    if (m) return (+m[1] * 12 + (+m[2] || 0) + (m[3] ? m[3] / m[4] : 0)) * IN;
+    m = t.match(/^(\d+(?:\.\d+)?)(?:\s+(\d)\/(\d))?\s*("|in\.?|inch(?:es)?)$/i);
+    if (m) return (+m[1] + (m[2] ? m[2] / m[3] : 0)) * IN;
+    return null;
+  }
+  const DIM = String.raw`(\d+\s*'\s*-?\s*\d*(?:\.\d+)?(?:\s+\d\/\d)?\s*"?|\d+(?:\.\d+)?(?:\s+\d\/\d)?\s*(?:"|in\b)|\d+(?:\.\d+)?)`;
+  const X = String.raw`\s*(?:x|X|×|\*|by)\s*`;
+  function toMM(raw, unitAfter, allSmall) {
+    const f = feetIn(raw.trim()); if (f != null) return f;
+    let n = parseFloat(raw); if (!isFinite(n)) return null;
+    if (/^m\b/i.test(unitAfter || '') && !/^mm/i.test(unitAfter || '')) return n * 1000;
+    if (/^(ft|')/i.test(unitAfter || '')) return n * 304.8;
+    if (/^(in|")/i.test(unitAfter || '')) return n * IN;
+    if (allSmall && n < 10 && /\./.test(raw)) return n * 1000; // 1.5 x 1.5 (metres)
+    return n;
+  }
+  // all A x B (x C) size groups in a row, in mm
+  function sizes(text) {
+    const re = new RegExp(DIM + X + DIM + '(?:' + X + DIM + ')?\\s*(mm|m\\b|ft|in\\b|")?', 'g'), out = [];
+    let m;
+    while ((m = re.exec(text))) {
+      const parts = [m[1], m[2], m[3]].filter(Boolean), unit = m[4] || '';
+      const small = parts.every((p) => parseFloat(p) < 10 && !/['"]/.test(p));
+      const mm = parts.map((p) => toMM(p, unit, small));
+      if (mm.some((v) => v == null || v < 50 || v > 20000)) continue;
+      out.push({ mm, at: m.index, raw: m[0] });
+    }
+    return out;
+  }
+  function thick(text) { // 150 THK, 150mm thick, 6" THK, SLAB 150, 300 DEEP
+    let m = text.match(new RegExp(DIM + '\\s*(mm|in\\b|")?\\s*(?:THK|THICK|DEEP|DP|D\\b|DEPTH)', 'i'));
+    if (m) return toMM(m[1], m[2] || '');
+    m = text.match(/(?:THK|THICKNESS|DEPTH|h)\s*[=:]?\s*(\d+(?:\.\d+)?)\s*(mm|in\b|")?/i);
+    if (m) return toMM(m[1], m[2] || '');
+    return null;
+  }
+  function spanOf(text) {
+    let m = text.match(/(?:SPAN|L)\s*[=:]\s*(\d+(?:\.\d+)?)\s*(mm|m\b|ft|')?/i);
+    if (!m) return null;
+    const v = toMM(m[1], m[2] || (parseFloat(m[1]) < 30 ? 'm' : 'mm'));
+    return v && v > 500 && v < 20000 ? v / 1000 : null;
+  }
+
+  // ---- bars
+  const METRIC = [8, 10, 12, 16, 20, 25, 32];
+  function barId(prefix, n) {
+    n = +n;
+    if (prefix === '#') return n >= 3 && n <= 9 ? '#' + n : null;
+    if (n < 6 || n > 40) return null;
+    if (n === 6) return '8';
+    return String(METRIC.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a)));
+  }
+  const BP = String.raw`(#|Y|T|H|R|D|N|Ø|Φ|φ|M)\s*(\d{1,2})(?:\s*mm)?`;
+  function counts(text) { // 4-Y16, 4Y16, 4 no. T12, 4#5, 3 - #6, 4 x 16mm
+    const out = [], re = new RegExp(String.raw`(?:^|[^\d#.@])(\d{1,2})\s*(?:no\.?s?|nr\.?)?\s*(?:[-–x×]\s*)?` + BP + String.raw`(?!\s*(?:@|at\s))`, 'gi');
+    let m;
+    while ((m = re.exec(text))) {
+      const id = barId(m[2] === '#' ? '#' : 'm', m[3]); const n = +m[1];
+      if (!id || n < 1 || n > 40) continue;
+      if (/^m$/i.test(m[2]) && !/mm/i.test(m[0])) continue;
+      out.push({ n, id, at: m.index });
+    }
+    const re2 = /(\d{1,2})\s*[-–x×]\s*(\d{2})\s*mm\s*(?:dia|Ø|bars?)?/gi; // 4 x 16mm bars
+    while ((m = re2.exec(text))) { const id = barId('m', m[2]); if (id && !out.some((o) => Math.abs(o.at - m.index) < 3)) out.push({ n: +m[1], id, at: m.index }); }
+    return out.sort((a, b) => a.at - b.at);
+  }
+  function spacings(text) { // Y12@150, T10 @ 200 c/c, #4@12", R10-200, 12mm @ 150
+    const out = [], re = new RegExp(String.raw`(?:` + BP + String.raw`|(\d{1,2})\s*mm\s*(?:dia\.?|Ø)?)\s*(?:@|at|-|–)\s*(\d+(?:\.\d+)?)\s*(mm|"|in\b|c\/c|cc|crs|ctrs|o\.?c\.?)?`, 'gi');
+    let m;
+    while ((m = re.exec(text))) {
+      const imp = m[1] === '#';
+      const id = m[3] ? barId('m', m[3]) : barId(imp ? '#' : 'm', m[2]);
+      if (!id) continue;
+      if (m[1] && /^m$/i.test(m[1])) continue;
+      let s = +m[4];
+      if (m[5] === '"' || /^in/i.test(m[5] || '') || (imp && s <= 24)) s = s * IN;
+      if (!/[@]|\bat\b/i.test(m[0]) && !m[5] && s < 75) continue;
+      if (s < 50 || s > 600) continue;
+      out.push({ id, s: Math.round(s), at: m.index, raw: m[0] });
+    }
+    return out;
+  }
+
+  // ---- notes
+  function fcOf(text, code) {
+    let m = text.match(/(\d{4})\s*psi/i); if (m && +m[1] >= 2000 && +m[1] <= 8000) return +m[1] * 0.006894757;
+    m = text.match(/(\d(?:\.\d)?)\s*ksi/i); if (m && /conc|f'?c|strength/i.test(text)) return +m[1] * 6.894757;
+    m = text.match(/f'?\s*c\s*[=:]?\s*(\d{2}(?:\.\d)?)\s*(?:MPa|N\/mm)/i); if (m) return +m[1];
+    m = text.match(/\bC\s?(\d{2})\s*\/\s*(\d{2})\b/); if (m && +m[1] >= 12 && +m[1] <= 60) return code === 'BS' ? +m[2] : +m[1];
+    m = text.match(/\b(?:C|G|GRADE|CLASS)\s?(\d{2})\b/i); if (m && +m[1] >= 15 && +m[1] <= 60 && /conc|grade|class|mix|strength|\bC\d{2}\b/i.test(text)) return code === 'BS' ? +m[1] : +m[1] * 0.8;
+    m = text.match(/(\d{2}(?:\.\d)?)\s*(?:MPa|N\/mm\s*2|N\/mm²)/i); if (m && /conc|strength|grade|f'?c|cylinder|cube|28/i.test(text) && +m[1] >= 15 && +m[1] <= 60) return /cube/i.test(text) && code !== 'BS' ? +m[1] * 0.8 : +m[1];
+    return null;
+  }
+  function coverOf(text) {
+    if (!/cover/i.test(text)) return null;
+    let m = text.match(/cover[^0-9]{0,25}(\d{2,3})\s*(?:mm)?/i) || text.match(/(\d{2,3})\s*mm\s*(?:clear\s*)?cover/i);
+    if (m && +m[1] >= 15 && +m[1] <= 100) return +m[1];
+    m = text.match(/(\d(?:\.\d+)?(?:\s+\d\/\d)?)\s*("|in\b)\s*(?:clear\s*)?cover/i) || text.match(/cover[^0-9]{0,25}(\d(?:\.\d+)?(?:\s+\d\/\d)?)\s*("|in\b)/i);
+    if (m) { const v = feetIn(m[1] + '"'); if (v >= 15 && v <= 100) return Math.round(v); }
+    return null;
+  }
+  function qaOf(text) {
+    if (!/bearing|soil|allowable|ground/i.test(text)) return null;
+    let m = text.match(/(\d{2,3}(?:\.\d+)?)\s*(?:kPa|kN\s*\/\s*m\s*2|kN\/m²|kN\/sq\.?\s*m)/i); if (m && +m[1] >= 30 && +m[1] <= 800) return +m[1];
+    m = text.match(/(\d{3,5}(?:,\d{3})?)\s*psf/i); if (m) { const v = parseFloat(m[1].replace(',', '')) * 0.04788; if (v >= 30 && v <= 800) return Math.round(v); }
+    m = text.match(/(\d(?:\.\d+)?)\s*ksf/i); if (m) { const v = +m[1] * 47.88; if (v >= 30 && v <= 800) return Math.round(v); }
+    m = text.match(/(\d(?:\.\d+)?)\s*(?:tons?|T)\s*\/\s*(?:sq\.?\s*ft|ft2|ft²)/i); if (m) { const v = +m[1] * 95.76; if (v >= 30 && v <= 800) return Math.round(v); }
+    return null;
+  }
+
+  // ---- element marks
+  const KIND = [
+    [/\b(?:PAD\s*)?(?:FOOTING|FTG|BASE|PAD)\b/i, 'footing'], [/\bLINTEL\b/i, 'lintel'], [/\b(?:COLUMN|COL)\b/i, 'column'],
+    [/\bSLAB\b/i, 'slab'], [/\b(?:BEAM|BM)\b/i, 'beam']
+  ];
+  const PFX = { F: 'footing', PF: 'footing', BF: 'footing', FT: 'footing', B: 'beam', GB: 'beam', RB: 'beam', TB: 'beam', FB: 'beam', SB: 'beam', C: 'column', COL: 'column', L: 'lintel', LT: 'lintel', LN: 'lintel', LB: 'lintel', S: 'slab', SL: 'slab', FS: 'slab', RS: 'slab' };
+  const MARK = /\b(PF|BF|FT|GB|RB|TB|FB|SB|COL|LT|LN|LB|SL|FS|RS|F|B|C|L|S)\s?-?\s?(\d{1,2}[A-Z]?)\b/g;
+  function markOf(text) {
+    MARK.lastIndex = 0; let m;
+    while ((m = MARK.exec(text))) {
+      const p = m[1].toUpperCase(), num = parseInt(m[2], 10);
+      if (p === 'C' && num >= 15 && /conc|grade|mpa|psi|class|mix|\//i.test(text.slice(m.index, m.index + 12) + text)) continue; // C25 is concrete
+      if ((p === 'S' || p === 'B') && /^(\d{2,})$/.test(m[2]) && num > 30) continue;
+      return { mark: p + num + (m[2].replace(/^\d+/, '')), el: PFX[p], at: m.index };
+    }
+    return null;
+  }
+  function kindOf(text) { for (const [re, k] of KIND) if (re.test(text)) return k; return null; }
+  const hasBars = (t) => counts(t).length || spacings(t).length;
+
+  // Build one element from its own row (and up to two rows below it, for schedules that wrap)
+  function element(el, mark, text, more, code) {
+    const all = text + ' ' + (more || ''), sz = sizes(text).concat(sizes(more || '')), v = {}, d = {}, read = [];
+    const put = (o, k, val, lab) => { if (val == null || !isFinite(val)) return; o[k] = String(Math.round(val * 1000) / 1000); read.push(lab || k); };
+    const th = thick(all), cs = counts(all), sp = spacings(all);
+    const link = sp.find((x) => /link|stirr|tie|lks|lk\b|stp/i.test(all.slice(Math.max(0, x.at - 25), x.at + x.raw.length + 25))) || null;
+    if (el === 'footing') {
+      const s3 = sz.find((x) => x.mm.length === 3) || sz.find((x) => x.mm.length === 2 && x.mm[0] >= 500);
+      if (s3) {
+        put(v, 'B', s3.mm[0] / 1000, 'width'); put(v, 'Lf', s3.mm[1] / 1000, 'length');
+        if (s3.mm[2]) put(v, 'h', s3.mm[2], 'thickness'); else if (th) put(v, 'h', th, 'thickness');
+      } else if (th) put(v, 'h', th, 'thickness');
+      const main = sp.find((x) => x !== link) || null;
+      if (main) { d.bar = main.id; put(d, 's', main.s, 'bars'); }
+      else if (cs.length && v.B) { d.bar = cs[0].id; put(d, 's', (+v.B * 1000 - 150) / Math.max(cs[0].n - 1, 1), 'bars'); }
+    } else if (el === 'column') {
+      const s2 = sz.find((x) => x.mm.length >= 2 && x.mm[0] <= 1500);
+      if (s2) { put(v, 'b', s2.mm[0], 'width'); put(v, 'h', s2.mm[1], 'depth'); }
+      if (cs.length) { const c = cs.reduce((a, b) => (b.n * E.bar(b.id).a > a.n * E.bar(a.id).a ? b : a)); put(d, 'nb', c.n, 'main bars'); d.bar = c.id; }
+      const lk = link || sp[0]; if (lk) { d.link = lk.id; put(d, 's', lk.s, 'links'); }
+    } else if (el === 'beam' || el === 'lintel') {
+      const s2 = sz.find((x) => x.mm.length >= 2 && x.mm[0] <= 1500 && x.mm[1] <= 2000);
+      if (s2) {
+        const w = Math.min(s2.mm[0], s2.mm[1]), h = Math.max(s2.mm[0], s2.mm[1]);
+        if (el === 'lintel') { v.bt = String([100, 150, 200].reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a))); read.push('width'); put(v, 'h', h, 'depth'); }
+        else { put(v, 'b', w, 'width'); put(v, 'h', h, 'depth'); }
+      }
+      const L = spanOf(all); if (L) { if (el === 'lintel') put(v, 'open', L, 'opening'); else put(v, 'L', L, 'span'); }
+      // top and bottom bars: labels first, otherwise the bigger group is the bottom
+      const lab = (c) => {
+        const before = all.slice(Math.max(0, c.at - 12), c.at + 1), after = all.slice(c.at, c.at + 22).replace(/^\s*\d{1,2}\s*[-–x×]?\s*\S+/, '');
+        const tb = (t, last) => { const re = /\b(BOT|BTM|BOTTOM|TOP)\b/gi; let m, k = ''; while ((m = re.exec(t))) { k = /TOP/i.test(m[1]) ? 't' : 'b'; if (!last) break; } return k; };
+        return tb(before, true) || (/^\s*(BOT|BTM|BOTTOM|TOP)\b/i.test(after) ? tb(after, false) : '');
+      };
+      let bot = cs.find((c) => lab(c) === 'b'), top = cs.find((c) => lab(c) === 't' && c !== bot);
+      if (!bot && cs.length) { const rest = cs.filter((c) => c !== top); bot = rest.length ? rest.reduce((a, b) => (b.n * E.bar(b.id).a > a.n * E.bar(a.id).a ? b : a)) : null; }
+      if (!top && cs.length > 1) top = cs.find((c) => c !== bot);
+      if (bot) { put(d, 'nbot', bot.n, 'bottom bars'); d.bbot = bot.id; }
+      if (top) { put(d, 'ntop', top.n, 'top bars'); d.btop = top.id; }
+      const lk = link || sp[0]; if (lk) { d.link = lk.id; put(d, 's', lk.s, 'links'); }
+    } else if (el === 'slab') {
+      if (th) put(v, 't', th, 'thickness');
+      else { const m = all.match(/SLAB[^0-9]{0,12}(\d{3})\b/i); if (m && +m[1] >= 90 && +m[1] <= 400) put(v, 't', +m[1], 'thickness'); }
+      const s2 = sz.find((x) => x.mm.length === 2 && x.mm[0] >= 1000);
+      if (s2) { put(v, 'Lx', Math.min(...s2.mm) / 1000, 'short span'); put(v, 'Ly', Math.max(...s2.mm) / 1000, 'long span'); }
+      const ms = sp.filter((x) => x !== link);
+      if (ms[0]) { d.bar = ms[0].id; put(d, 's', ms[0].s, 'main bars'); }
+      const ew = /\b(?:E\.?W\.?|EACH WAY|B\.?W\.?|BOTH WAYS)\b/i.test(all);
+      const dist = ms[1] || (ew ? ms[0] : null);
+      if (dist) { d.dbar = dist.id; put(d, 'ds', dist.s, 'distribution bars'); }
+    }
+    const fc = fcOf(all, code); if (fc) put(d, 'fc', fc, 'concrete strength');
+    const cv = coverOf(all); if (cv) put(d, 'cover', cv, 'cover');
+    return { el, mark, v, d, read, text: (text + (more ? ' | ' + more : '')).slice(0, 240) };
+  }
+  const useful = (e) => {
+    const r = e.read;
+    if (e.el === 'footing') return r.includes('width') || (r.includes('thickness') && r.includes('bars'));
+    if (e.el === 'column') return r.includes('width') || r.includes('main bars');
+    if (e.el === 'slab') return r.includes('thickness') && (r.includes('main bars') || /slab/i.test(e.text));
+    return r.includes('depth') || r.includes('bottom bars');
+  };
+
+  // Read a whole drawing. items: [{page,x,y,w,h,str}]. Returns notes and elements.
+  function read(items, code) {
+    const R = rows(items), notes = { fc: null, cover: {}, qa: null, src: {} }, found = [];
+    const coverKind = (t) => kindOf(t) || (/foot|found|base/i.test(t) ? 'footing' : /column/i.test(t) ? 'column' : /beam/i.test(t) ? 'beam' : /slab/i.test(t) ? 'slab' : 'all');
+    for (const r of R) {
+      const f = fcOf(r.text, code); if (f && !notes.fc && !markOf(r.text)) { notes.fc = Math.round(f * 10) / 10; notes.src.fc = r.text; }
+      const q = qaOf(r.text); if (q && !notes.qa) { notes.qa = q; notes.src.qa = r.text; }
+      if (!notes.code) { if (/ACI\s*318|IBC|UBC/i.test(r.text)) notes.code = 'ACI'; else if (/BS\s*8110/i.test(r.text)) notes.code = 'BS'; else if (/EN\s*1992|Eurocode/i.test(r.text)) notes.code = 'EC'; }
+      if (/cover/i.test(r.text)) {
+        // "COVER: FOOTINGS 75, COLUMNS 40, BEAMS 40, SLABS 25" or "75mm cover to footings"
+        const parts = r.text.split(/[,;]/);
+        for (const p of parts) { const v = coverOf(/cover/i.test(p) ? p : 'cover ' + p); if (v) { const k = coverKind(p); if (!notes.cover[k]) notes.cover[k] = v; } }
+      }
+    }
+    for (let i = 0; i < R.length; i++) {
+      const r = R[i], mk = markOf(r.text), kd = kindOf(r.text);
+      const el = (kd && mk && kd !== mk.el && mk.el !== 'footing' ? kd : null) || (mk && mk.el) || null;
+      if (!el) continue;
+      // following rows on the same page that carry bars but no new mark
+      let more = '';
+      for (let j = i + 1; j < Math.min(R.length, i + 3); j++) {
+        const n = R[j]; if (n.page !== r.page || Math.abs(n.y - r.y) > r.h * 4 || markOf(n.text)) break;
+        if (hasBars(n.text) || thick(n.text)) more += ' ' + n.text; else break;
+      }
+      const e = element(el, mk ? mk.mark : el.toUpperCase(), r.text, more.trim(), code);
+      if (!useful(e)) continue;
+      e.page = r.page; e.rect = { page: r.page, x: r.x, y: r.y, x2: r.x2, h: r.h };
+      const same = found.find((f) => f.mark === e.mark && f.el === e.el);
+      if (same) { for (const k of Object.keys(e.v)) if (same.v[k] == null) same.v[k] = e.v[k]; for (const k of Object.keys(e.d)) if (same.d[k] == null) same.d[k] = e.d[k]; same.read = Array.from(new Set(same.read.concat(e.read))); continue; }
+      found.push(e);
+    }
+    for (const e of found) {
+      const cv = notes.cover[e.el] || (e.el === 'lintel' ? notes.cover.beam : null) || notes.cover.all;
+      if (cv && e.d.cover == null) { e.d.cover = String(cv); e.read.push('cover (from notes)'); }
+      if (notes.fc && e.d.fc == null) { e.d.fc = String(notes.fc); e.read.push('concrete strength (from notes)'); }
+    }
+    return { rows: R, notes, elements: found, chars: items.reduce((a, b) => a + (b.str || '').trim().length, 0) };
+  }
+  return { rows, read, element, sizes, counts, spacings, fcOf, coverOf, qaOf, markOf, kindOf, feetIn };
+})();
+
+// ---------------------------------------------------------------- DRAWING CHECK (PDF or photo)
+// Upload a structural drawing, GIRDER reads the schedules and notes, and checks every
+// footing, column, beam, lintel and slab it finds with the Quick check engine.
+const DFILES = { // drawing files stay on this device (IndexedDB); the check record syncs
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((ok, no) => { const r = indexedDB.open('girder-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => { this.db = r.result; ok(r.result); }; r.onerror = () => no(r.error); });
+  },
+  async put(id, blob) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(blob, id); t.oncomplete = ok; t.onerror = () => no(t.error); }); },
+  async get(id) { try { const db = await this.open(); return await new Promise((ok) => { const r = db.transaction('files').objectStore('files').get(id); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } },
+  async del(id) { try { const db = await this.open(); db.transaction('files', 'readwrite').objectStore('files').delete(id); } catch (e) { /* ignore */ } }
+};
+const drawings = () => (DB.drawings = DB.drawings || []);
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('could not load ' + src)); document.head.appendChild(s); }); }
+async function pdfLib() {
+  if (window.pdfjsLib) return window.pdfjsLib;
+  let base = 'lib/';
+  try { await loadScript(base + 'pdf.min.js'); } catch (e) { base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/'; await loadScript(base + 'pdf.min.js'); }
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+  return window.pdfjsLib;
+}
+// Every piece of text on every page, with its position (PDF units, y up)
+async function pdfTextItems(doc) {
+  const items = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p), tc = await page.getTextContent();
+    for (const it of tc.items) {
+      const t = it.transform; if (!t || Math.abs(t[1]) > Math.abs(t[0]) * 0.3) continue; // skip turned text
+      items.push({ page: p, x: t[4], y: t[5], w: it.width, h: Math.hypot(t[2], t[3]) || it.height || 8, str: it.str });
+    }
+  }
+  return items;
+}
+// Reading a scanned drawing: text recognition (Tesseract), loaded when first used
+async function ocrItems(canvases, progress) {
+  if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+  const worker = await Tesseract.createWorker('eng', 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
+  await worker.setParameters({ preserve_interword_spaces: '1' });
+  const items = [];
+  try {
+    for (const { page, canvas, toPdf } of canvases) {
+      const { data } = await worker.recognize(canvas);
+      for (const w of data.words || []) {
+        if (w.confidence < 35) continue;
+        const a = toPdf(w.bbox.x0, w.bbox.y1), b = toPdf(w.bbox.x1, w.bbox.y0);
+        items.push({ page, x: a[0], y: a[1], w: b[0] - a[0], h: Math.abs(b[1] - a[1]), str: w.text });
+      }
+    }
+  } finally { await worker.terminate(); }
+  return items;
+}
+
+const DV = { id: null, doc: null, img: null, page: 1, zoom: 1, open: null, hl: null, search: '' };
+const D_KEY = { footing: ['B', 'Lf', 'h', 's'], column: ['b', 'h', 'nb', 's'], beam: ['L', 'b', 'h', 'nbot'], lintel: ['open', 'h', 'nbot'], slab: ['Lx', 'Ly', 't', 's'] };
+const D_NAMES = { B: 'width', Lf: 'length', h: 'thickness or depth', s: 'bar or link spacing', b: 'width', nb: 'main bars', L: 'span', nbot: 'bottom bars', open: 'opening width', Lx: 'short span', Ly: 'long span', t: 'thickness' };
+const D_READ = { B: 'width', Lf: 'length', h: ['thickness', 'depth'], s: ['bars', 'links', 'main bars'], b: 'width', nb: 'main bars', L: 'span', nbot: 'bottom bars', open: 'opening', Lx: 'short span', Ly: 'long span', t: 'thickness' };
+function dDefaults(el) {
+  const D = QEL[el], v = {}, d = {}, sys = DB.settings.bars === 'imperial' ? 'imperial' : 'metric';
+  for (const [k, , u, def] of D.inputs) v[k] = u === 'bar' ? barsFor(sys, [def])[0] : String(def);
+  for (const [k, , u, def] of D.drawn) d[k] = u === 'bar' ? barsFor(sys, [def])[0] : String(def);
+  if (el === 'beam' || el === 'lintel') v.h = String(el === 'lintel' ? 200 : 450);
+  if (el === 'slab') v.t = '150';
+  return { v, d };
+}
+function dItem(e) {
+  const def = dDefaults(e.el);
+  return { id: uid(), el: e.el, mark: e.mark || QEL[e.el].label, v: Object.assign(def.v, e.v || {}), d: Object.assign(def.d, e.d || {}), read: e.read || [], conf: {}, text: e.text || '', page: e.page || 0, rect: e.rect || null, src: e.src || 'auto' };
+}
+// fields the check depends on that were neither read from the drawing nor entered by hand
+function dMissing(it) {
+  return (D_KEY[it.el] || []).filter((k) => {
+    if (it.conf && it.conf[k]) return false;
+    const r = [].concat(D_READ[k]); return !r.some((x) => it.read.includes(x));
+  });
+}
+function dRun(rec, it) {
+  const ctx = Object.assign({}, QDEF_CTX, rec.ctx || {});
+  try { const c = qCheck(it.el, ctx, it.v, it.d); return Object.assign(c, { miss: dMissing(it), ctx }); }
+  catch (e) { return { ok: false, issues: ['Could not check: ' + e.message], oks: [], miss: dMissing(it), ctx, err: true }; }
+}
+const bl = (id) => E.bar(id).label.replace(/ \(.*\)/, '');
+const mmT = (x) => Math.round(QN(x, 0));
+function dDrawnText(it) {
+  const v = it.v, d = it.d;
+  if (it.el === 'footing') return E.fmt(QN(v.B, 0), 2) + ' × ' + E.fmt(QN(v.Lf, 0), 2) + ' m × ' + mmT(v.h) + ' mm; ' + bl(d.bar) + ' @ ' + mmT(d.s) + ' both ways';
+  if (it.el === 'column') return mmT(v.b) + ' × ' + mmT(v.h) + ' mm; ' + d.nb + ' × ' + bl(d.bar) + '; links ' + bl(d.link) + ' @ ' + mmT(d.s);
+  if (it.el === 'slab') return mmT(v.t) + ' mm thick, ' + E.fmt(QN(v.Lx, 0), 2) + ' × ' + E.fmt(QN(v.Ly, 0), 2) + ' m; ' + bl(d.bar) + ' @ ' + mmT(d.s) + ', ' + bl(d.dbar) + ' @ ' + mmT(d.ds);
+  const w = it.el === 'lintel' ? v.bt : v.b;
+  return mmT(w) + ' × ' + mmT(v.h) + ' mm' + (it.el === 'lintel' ? ', opening ' + E.fmt(QN(v.open, 0), 2) + ' m' : ', span ' + E.fmt(QN(v.L, 0), 2) + ' m') + '; bottom ' + d.nbot + ' × ' + bl(d.bbot) + ', top ' + d.ntop + ' × ' + bl(d.btop) + '; links ' + bl(d.link) + ' @ ' + mmT(d.s);
+}
+// a missing span or size makes the result provisional: CHECK, not FAIL
+function dStatus(c) { return c.err ? 'bad' : c.miss.length ? 'warn' : !c.ok ? 'bad' : 'ok'; }
+function dSummary(rec) {
+  const out = { ok: 0, bad: 0, warn: 0 };
+  for (const it of rec.items || []) out[dStatus(dRun(rec, it))]++;
+  return out;
+}
+function dSave(rec) { rec.updated = new Date().toISOString(); const s = dSummary(rec); rec.sum = s; save(); }
+
+// ---------------------------------------------------------------- list
+function viewDrawings(id, sub) {
+  if (id && sub === 'report') return viewDrawingReport(id);
+  if (id) return viewDrawing(id);
+  const list = drawings().slice().sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  shell('drawings', '<h1>Drawing check</h1>' +
+    '<div class="card"><h2>Check a drawing</h2><p>Upload the structural drawing as a PDF. GIRDER reads the footing, column, beam, lintel and slab schedules and the general notes, then checks each element for the building you describe: <b>PASS</b>, <b>FAIL</b> with the reason, or <b>CHECK</b> where something it needs is not on the drawing.</p>' +
+    '<label class="btn" style="display:inline-block;cursor:pointer">📄 Upload a drawing (PDF or photo)<input type="file" id="dup" accept="application/pdf,.pdf,image/*" style="display:none"></label>' +
+    info('What drawings work best', '<p>Drawings exported from CAD as PDF have real text in them, and GIRDER reads them straight away. A scanned drawing or a photo is only a picture: GIRDER can try to read it with text recognition (needs internet and takes a minute or two a page), and anything it misses you add by hand while looking at the page.</p><p>GIRDER reads marks such as F1, C1, B1, GB1, L1 and S1 with their sizes (1500 x 1500 x 300, 230x450, 12" x 12", 5\'-0" x 5\'-0"), bars (4-Y16, 3T20, 4#5, Y12@150, #4@12", R10@200 LINKS), concrete strength (3000 psi, f\'c = 25 MPa, C25/30), cover and the allowable soil bearing pressure.</p><p>Spans of beams and slabs are usually on the plans, not in the schedule, so GIRDER asks for them when it cannot find them.</p>') + '</div>' +
+    (list.length ? '<div class="card"><h2>Saved drawing checks</h2><table><tr><th>Drawing</th><th>Elements</th><th>Result</th><th>Updated</th></tr>' + list.map((r) => {
+      const s = r.sum || { ok: 0, bad: 0, warn: 0 };
+      return '<tr class="clk" data-go="#/drawings/' + r.id + '"><td><b>' + esc(r.name) + '</b><div class="muted">' + esc((r.file && r.file.name) || '') + '</div></td><td>' + (r.items || []).length + '</td><td>' + (s.bad ? '<span class="pill bad">' + s.bad + ' fail</span> ' : '') + (s.warn ? '<span class="pill warn">' + s.warn + ' check</span> ' : '') + (s.ok ? '<span class="pill ok">' + s.ok + ' pass</span>' : '') + '</td><td>' + fmtDate(r.updated) + '</td></tr>';
+    }).join('') + '</table></div>' : ''));
+  document.querySelectorAll('[data-go]').forEach((x) => { x.onclick = () => go(x.dataset.go); });
+  $('#dup').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const now = new Date().toISOString(), rec = { id: uid(), name: f.name.replace(/\.[^.]+$/, ''), file: { name: f.name, size: f.size, type: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/*') }, created: now, updated: now, ctx: Object.assign({}, qCtx()), items: [], notes: {}, method: '', fresh: true };
+    try { await DFILES.put(rec.id, f); } catch (er) { toast('Could not store the file on this device'); }
+    drawings().push(rec); save(); go('#/drawings/' + rec.id);
+  };
+}
+
+// ---------------------------------------------------------------- one drawing
+async function dOpenFile(rec) {
+  if (DV.id === rec.id && (DV.doc || DV.img)) return true;
+  DV.id = rec.id; DV.doc = null; DV.img = null; DV.page = 1; DV.zoom = 1; DV.hl = null;
+  const blob = await DFILES.get(rec.id); if (!blob) return false;
+  if (/pdf/i.test(rec.file.type) || /\.pdf$/i.test(rec.file.name)) {
+    const lib = await pdfLib();
+    DV.doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    rec.pages = DV.doc.numPages;
+  } else {
+    DV.img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(blob); });
+    rec.pages = 1;
+  }
+  return true;
+}
+async function dRender() {
+  const box = $('#dpage'); if (!box) return;
+  const avail = Math.max(box.parentElement.clientWidth - 4, 200);
+  box.innerHTML = '';
+  let w, h, cv;
+  if (DV.doc) {
+    const page = await DV.doc.getPage(DV.page), v1 = page.getViewport({ scale: 1 });
+    const scale = avail / v1.width * DV.zoom, vp = page.getViewport({ scale }), dpr = Math.min(window.devicePixelRatio || 1, 2), k = Math.min(dpr, 7000 / vp.width);
+    cv = document.createElement('canvas'); cv.width = Math.round(vp.width * k); cv.height = Math.round(vp.height * k);
+    w = vp.width; h = vp.height; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    box.appendChild(cv);
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: page.getViewport({ scale: scale * k }) }).promise;
+    DV.vp = vp;
+  } else if (DV.img) {
+    w = avail * DV.zoom; h = DV.img.naturalHeight * w / DV.img.naturalWidth;
+    const im = DV.img.cloneNode(); im.style.width = w + 'px'; im.style.height = h + 'px'; box.appendChild(im);
+    DV.vp = null;
+  }
+  box.style.width = w + 'px'; box.style.height = h + 'px';
+  if ($('#dpn')) $('#dpn').textContent = 'Page ' + DV.page + ' of ' + (DV.doc ? DV.doc.numPages : 1);
+  dDrawHL();
+}
+function dDrawHL() {
+  const box = $('#dpage'); if (!box) return;
+  box.querySelectorAll('.dhl').forEach((x) => x.remove());
+  const r = DV.hl; if (!r || r.page !== DV.page) return;
+  let L, T, W, H;
+  if (DV.vp) { const q = DV.vp.convertToViewportRectangle([r.x - 2, r.y - r.h * 0.35, r.x2 + 2, r.y + r.h * 1.05]); L = Math.min(q[0], q[2]); T = Math.min(q[1], q[3]); W = Math.abs(q[2] - q[0]); H = Math.abs(q[3] - q[1]); }
+  else if (DV.img) { const s = box.clientWidth / DV.img.naturalWidth; L = r.x * s; W = (r.x2 - r.x) * s; T = (DV.img.naturalHeight - r.y - r.h) * s; H = r.h * 1.4 * s; }
+  else return;
+  const d = document.createElement('div'); d.className = 'dhl'; Object.assign(d.style, { left: L + 'px', top: T + 'px', width: W + 'px', height: H + 'px' }); box.appendChild(d);
+  const sc = box.parentElement; sc.scrollTo({ left: Math.max(0, L - sc.clientWidth / 3), top: Math.max(0, T - sc.clientHeight / 3), behavior: 'smooth' });
+}
+async function dShow(rect) {
+  if (!rect) return;
+  DV.hl = rect;
+  if (DV.page !== rect.page) { DV.page = rect.page; await dRender(); } else dDrawHL();
+  const v = $('#dview'); if (v && window.innerWidth < 900) v.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// Read the drawing: text first; scanned drawings by text recognition when asked
+async function dRead(rec, ocr) {
+  const st = $('#dstatus'), say = (t) => { if (st) st.innerHTML = t; };
+  try {
+    let items = [];
+    if (!ocr) {
+      if (!DV.doc) { rec.method = 'none'; say(''); return; }
+      say('Reading the text on the drawing…');
+      items = await pdfTextItems(DV.doc);
+      rec.method = 'text';
+    } else {
+      const pages = [];
+      if (DV.doc) {
+        for (let p = 1; p <= Math.min(DV.doc.numPages, 6); p++) {
+          const page = await DV.doc.getPage(p), v1 = page.getViewport({ scale: 1 }), sc = Math.min(3, 5000 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: sc });
+          const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+          await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+          pages.push({ page: p, canvas: cv, toPdf: (x, y) => vp.convertToPdfPoint(x, y) });
+        }
+      } else if (DV.img) {
+        const im = DV.img, H = im.naturalHeight; pages.push({ page: 1, canvas: im, toPdf: (x, y) => [x, H - y] });
+      }
+      say('Reading the scanned drawing — this can take a minute or two a page…');
+      items = await ocrItems(pages, (p) => say('Reading the scanned drawing… ' + Math.round(p * 100) + '%'));
+      rec.method = 'ocr';
+    }
+    const res = DP.read(items, (rec.ctx && rec.ctx.code) || 'ACI');
+    rec.rows = res.rows.slice(0, 1500).map((r) => ({ p: r.page, x: Math.round(r.x), y: Math.round(r.y), x2: Math.round(r.x2), h: Math.round(r.h * 10) / 10, t: r.text.slice(0, 200) }));
+    rec.chars = res.chars;
+    rec.notes = res.notes;
+    if (res.notes.qa) rec.ctx.qa = String(res.notes.qa);
+    if (res.notes.code) rec.ctx.code = res.notes.code;
+    const manual = (rec.items || []).filter((x) => x.src === 'manual');
+    rec.items = res.elements.map(dItem).concat(manual);
+    rec.fresh = false;
+    dSave(rec);
+    if (!ocr && res.chars < 40) say('<b>This drawing is a scanned picture, so it has no text GIRDER can read directly.</b> Tap <b>Read a scanned drawing</b> to try text recognition, or add each element by hand while you look at the page.');
+    else say(res.elements.length ? 'Found ' + res.elements.length + ' element' + (res.elements.length > 1 ? 's' : '') + ' on the drawing.' : 'No footing, column, beam, lintel or slab schedules were found in the text. Use <b>Text on the drawing</b> to pick lines, or add elements by hand.');
+  } catch (e) {
+    say('Could not read the drawing: ' + esc(e.message) + (ocr ? ' (reading a scanned drawing needs an internet connection)' : ''));
+  }
+  dPaintList(rec);
+}
+
+function viewDrawing(id) {
+  const rec = drawings().find((x) => x.id === id); if (!rec) return go('#/drawings');
+  rec.ctx = Object.assign({}, QDEF_CTX, rec.ctx || {});
+  if (DV.id !== rec.id) { DV.doc = null; DV.img = null; DV.open = null; DV.search = ''; }
+  shell('drawings', '<div class="row" style="justify-content:space-between;align-items:center"><h1 style="margin:0">' + esc(rec.name) + '</h1><div class="row"><a class="btn light sm" href="#/drawings">All drawings</a><a class="btn sec sm" href="#/drawings/' + rec.id + '/report">Report</a></div></div>' +
+    '<div class="muted" style="margin:4px 0 10px">' + esc(rec.file.name) + (rec.pages ? ' · ' + rec.pages + ' page' + (rec.pages > 1 ? 's' : '') : '') + '</div>' +
+    '<div id="dctx">' + ctxHtml(rec.ctx) + '</div>' +
+    '<div class="dwrap"><div class="card dview" id="dview"><div class="row dtools"><button class="btn light sm" id="dprev">◀</button><span id="dpn" class="muted">Page</span><button class="btn light sm" id="dnext">▶</button><button class="btn light sm" id="dzo">−</button><button class="btn light sm" id="dzi">+</button></div><div class="dscroll"><div id="dpage" class="dpage"></div></div><div id="dnofile"></div></div>' +
+    '<div><div class="card"><div id="dstatus" class="muted"></div><div class="row" style="margin-top:8px"><button class="btn light sm" id="dreread">Read the drawing again</button><button class="btn light sm" id="docr">Read a scanned drawing</button><button class="btn sm" id="dadd">+ Add an element by hand</button></div></div><div id="dlist"></div>' +
+    '<details class="info" id="dtext"><summary>Text on the drawing</summary><div><input id="dsearch" placeholder="Search the text, e.g. F1 or Y12" value="' + esc(DV.search) + '"><div id="drows"></div></div></details>' +
+    '<div class="row" style="margin-top:10px"><button class="btn light sm" id="dren">Rename</button><button class="btn light sm" id="ddel" style="color:#B91C1C">Delete this drawing check</button></div></div></div>');
+  bindCtx(() => { dSave(rec); $('#dctx').innerHTML = ctxHtml(rec.ctx); bindAgain(); dPaintList(rec); }, (k, val) => { rec.ctx[k] = val; });
+  function bindAgain() { bindCtx(() => { dSave(rec); $('#dctx').innerHTML = ctxHtml(rec.ctx); bindAgain(); dPaintList(rec); }, (k, val) => { rec.ctx[k] = val; }); }
+  $('#dprev').onclick = () => { if (DV.page > 1) { DV.page--; dRender(); } };
+  $('#dnext').onclick = () => { if (DV.doc && DV.page < DV.doc.numPages) { DV.page++; dRender(); } };
+  $('#dzi').onclick = () => { DV.zoom = Math.min(DV.zoom * 1.4, 8); dRender(); };
+  $('#dzo').onclick = () => { DV.zoom = Math.max(DV.zoom / 1.4, 0.5); dRender(); };
+  $('#dreread').onclick = () => dRead(rec, false);
+  $('#docr').onclick = () => confirmBox('Read this drawing with text recognition? It needs an internet connection the first time and can take a minute or two a page. Elements found by text recognition should be checked against the drawing.', 'Read it', () => dRead(rec, true));
+  $('#dadd').onclick = () => dAddBox(rec, null);
+  $('#dren').onclick = () => { const n = prompt('Name for this drawing check', rec.name); if (n && n.trim()) { rec.name = n.trim(); dSave(rec); viewDrawing(rec.id); } };
+  $('#ddel').onclick = () => confirmBox('Delete the drawing check <b>' + esc(rec.name) + '</b>?', 'Delete', () => { DB.drawings = drawings().filter((x) => x.id !== rec.id); DB.deleted = DB.deleted || []; DB.deleted.push({ id: rec.id, at: new Date().toISOString() }); DFILES.del(rec.id); save(); go('#/drawings'); });
+  $('#dsearch').oninput = (e) => { DV.search = e.target.value; dPaintRows(rec); };
+  $('#dtext').ontoggle = () => dPaintRows(rec);
+  dPaintList(rec);
+  (async () => {
+    let ok = false;
+    try { ok = await dOpenFile(rec); } catch (e) { $('#dnofile').innerHTML = '<p class="muted">Could not open the file: ' + esc(e.message) + '</p>'; }
+    if (!ok) {
+      $('#dview').querySelector('.dscroll').style.display = 'none';
+      if (!$('#dnofile').innerHTML) $('#dnofile').innerHTML = '<p>The drawing file is kept on the device it was uploaded on. To see it here, attach the same file.</p><label class="btn light sm" style="display:inline-block;cursor:pointer">Attach the file<input type="file" id="dre" accept="application/pdf,.pdf,image/*" style="display:none"></label>';
+      const re = $('#dre'); if (re) re.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await DFILES.put(rec.id, f); rec.file = { name: f.name, size: f.size, type: f.type || rec.file.type }; DV.id = null; dSave(rec); viewDrawing(rec.id); };
+      return;
+    }
+    await dRender();
+    if (rec.fresh) await dRead(rec, false);
+    else if (!(rec.items || []).length && rec.method === 'text' && (rec.chars || 0) < 40) $('#dstatus').innerHTML = '<b>This drawing is a scanned picture with no text in it.</b> Tap <b>Read a scanned drawing</b>, or add elements by hand.';
+    else if (rec.fresh === false && !$('#dstatus').innerHTML && !DV.doc && !(rec.items || []).length) $('#dstatus').innerHTML = 'A photo has no text in it. Tap <b>Read a scanned drawing</b>, or add elements by hand.';
+    if (rec.fresh && DV.img) { rec.fresh = false; rec.method = 'none'; dSave(rec); $('#dstatus').innerHTML = 'A photo has no text in it. Tap <b>Read a scanned drawing</b> to have GIRDER try to read it, or add elements by hand.'; }
+  })();
+}
+function dNotesHtml(rec) {
+  const n = rec.notes || {}, bits = [];
+  if (n.fc) bits.push('concrete ' + fcText(rec.ctx.code, n.fc));
+  if (n.qa) bits.push('soil bearing ' + n.qa + ' kPa (used in the building details)');
+  const cv = Object.entries(n.cover || {}); if (cv.length) bits.push('cover ' + cv.map(([k, v]) => (k === 'all' ? '' : k + ' ') + v + ' mm').join(', '));
+  if (n.code) bits.push('design code ' + E.CODES[n.code].short);
+  return bits.length ? '<div class="card dnotes"><b>From the general notes:</b> ' + esc(bits.join('; ')) + '</div>' : '';
+}
+function dPaintList(rec) {
+  const box = $('#dlist'); if (!box) return;
+  const its = rec.items || [];
+  const res = its.map((it) => ({ it, c: dRun(rec, it) }));
+  const s = { ok: 0, bad: 0, warn: 0 }; res.forEach((r) => s[dStatus(r.c)]++);
+  const head = its.length ? '<div class="banner ' + (s.bad ? 'bad' : s.warn ? 'warn' : 'ok') + '">' + (s.bad ? '✘ ' + s.bad + ' of ' + its.length + ' elements do not pass' : s.warn ? '⚠ Nothing fails, but ' + s.warn + ' need' + (s.warn === 1 ? 's' : '') + ' details that are not on the drawing' : '✔ All ' + its.length + ' elements pass for this building') + '</div>' : '';
+  const order = { bad: 0, warn: 1, ok: 2 };
+  res.sort((a, b) => order[dStatus(a.c)] - order[dStatus(b.c)]);
+  box.innerHTML = dNotesHtml(rec) + head + res.map(({ it, c }) => {
+    const st = dStatus(c), open = DV.open === it.id;
+    return '<div class="card ditem ' + st + (open ? ' open' : '') + '" data-it="' + it.id + '"><div class="dihead"><span class="pill ' + st + '">' + (st === 'ok' ? 'PASS' : st === 'bad' ? 'FAIL' : 'CHECK') + '</span><b>' + esc(it.mark) + '</b> <span class="muted">' + esc(QEL[it.el].label) + (it.src === 'manual' ? ' · added by hand' : '') + '</span></div>' +
+      '<div class="didrawn">' + esc(dDrawnText(it)) + '</div>' +
+      (c.issues.length && c.miss.length ? '<div class="muted" style="margin-top:4px">With the typical value it would not pass:</div>' : '') + (c.issues.length ? '<ul class="qbad">' + c.issues.slice(0, open ? 99 : 2).map((x) => '<li>' + esc(x) + '</li>').join('') + (!open && c.issues.length > 2 ? '<li>and ' + (c.issues.length - 2) + ' more</li>' : '') + '</ul>' : '') +
+      (c.miss.length ? '<div class="dmiss">Not on the drawing — enter the ' + esc(c.miss.map((k) => D_NAMES[k]).join(', ')) + ' (a typical value is used until you do)</div>' : '') +
+      (open ? dItemDetail(rec, it, c) : '<div class="row" style="margin-top:6px"><button class="btn light sm" data-open="' + it.id + '">Details and edit</button>' + (it.rect ? '<button class="btn light sm" data-show="' + it.id + '">Show on drawing</button>' : '') + '</div>') + '</div>';
+  }).join('');
+  box.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { DV.open = b.dataset.open; dPaintList(rec); const it = its.find((x) => x.id === b.dataset.open); if (it && it.rect) dShow(it.rect); }; });
+  box.querySelectorAll('[data-show]').forEach((b) => { b.onclick = () => { const it = its.find((x) => x.id === b.dataset.show); if (it) dShow(it.rect); }; });
+  box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { DV.open = null; dPaintList(rec); }; });
+  box.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => confirmBox('Remove <b>' + esc(its.find((x) => x.id === b.dataset.rm).mark) + '</b> from this check?', 'Remove', () => { rec.items = its.filter((x) => x.id !== b.dataset.rm); DV.open = null; dSave(rec); dPaintList(rec); }); });
+  const it = its.find((x) => x.id === DV.open);
+  if (it) {
+    const card = box.querySelector('[data-it="' + it.id + '"]');
+    dMissing(it).forEach((k) => { const x = card.querySelector('[data-q="' + k + '"],[data-d="' + k + '"]'); if (x) x.classList.add('dneed'); });
+    const mk = card.querySelector('[data-mark]'); if (mk) mk.onchange = () => { it.mark = mk.value.trim() || it.mark; dSave(rec); dPaintList(rec); };
+    card.querySelectorAll('[data-q],[data-d]').forEach((x) => {
+      x.onchange = () => {
+        const k = x.dataset.q || x.dataset.d; (x.dataset.q ? it.v : it.d)[k] = x.value; it.conf = it.conf || {}; it.conf[k] = true;
+        dSave(rec); dPaintList(rec);
+      };
+    });
+  }
+  if ($('#dtext') && $('#dtext').open) dPaintRows(rec);
+}
+function dItemDetail(rec, it, c) {
+  const D = QEL[it.el], readTag = (k) => { const r = [].concat(D_READ[k] || []); return r.some((x) => it.read.includes(x)) ? ' ✓' : ''; };
+  const label = (list) => list.map((f) => { const t = readTag(f[0]); return t ? [f[0], f[1] + ' — from drawing', f[2], f[3], f[4]] : f; });
+  let alt = '';
+  if (!c.ok && !c.err) { try { const r = qDesign(it.el, c.ctx, it.v); alt = '<h3>What would work</h3><ul class="qwhat">' + r.what.map((w) => '<li>' + esc(w) + '</li>').join('') + '<li>Concrete: ' + esc(fcText(c.ctx.code, r.fc)) + ' minimum</li></ul>'; } catch (e) { /* ignore */ } }
+  return '<div class="ddetail">' +
+    (it.text ? '<div class="muted dsrc">Read from: “' + esc(it.text) + '”' + (it.page ? ' (page ' + it.page + ')' : '') + '</div>' : '') +
+    '<label class="f"><span>Mark</span><input data-mark value="' + esc(it.mark) + '"></label>' +
+    '<h3>Sizes and position</h3>' + qFieldsHtml(label(D.inputs), it.v, 'q') +
+    '<h3>Reinforcement as drawn</h3>' + qFieldsHtml(label(D.drawn), it.d, 'd') +
+    qFieldsHtml([['fc', 'Concrete strength (MPa)' + (it.read.some((x) => /concrete/.test(x)) ? ' — from drawing' : ''), '', ''], ['cover', 'Cover (mm)' + (it.read.some((x) => /cover/.test(x)) ? ' — from drawing' : ''), '', '']], it.d, 'd') +
+    (c.oks && c.oks.length ? '<details class="info"><summary>What passes (' + c.oks.length + ')</summary><div><ul class="qgood">' + c.oks.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div></details>' : '') + alt +
+    (c.R ? '<details class="info"><summary>Show the full calculation</summary><div style="overflow:auto">' + stepsTable(c.R) + '</div></details>' : '') +
+    '<div class="row" style="margin-top:8px"><button class="btn sm" data-close="1">Done</button>' + (it.rect ? '<button class="btn light sm" data-show="' + it.id + '">Show on drawing</button>' : '') + '<button class="btn light sm" data-rm="' + it.id + '" style="color:#B91C1C">Remove</button></div></div>';
+}
+function dPaintRows(rec) {
+  const box = $('#drows'); if (!box) return;
+  const q = DV.search.trim().toLowerCase(), rows = (rec.rows || []).filter((r) => !q || r.t.toLowerCase().includes(q)).slice(0, 150);
+  box.innerHTML = !(rec.rows || []).length ? '<p class="muted">No text has been read from this drawing yet.</p>' : rows.map((r, i) => '<div class="drow"><span class="drt" data-ri="' + i + '">' + esc(r.t) + ' <em class="muted">p' + r.p + '</em></span><button class="btn light sm" data-mk="' + i + '">+ Check this</button></div>').join('') + (rows.length === 150 ? '<p class="muted">Showing the first 150 lines — search to narrow it down.</p>' : '');
+  const rect = (r) => ({ page: r.p, x: r.x, y: r.y, x2: r.x2, h: r.h });
+  box.querySelectorAll('[data-ri]').forEach((s) => { s.onclick = () => dShow(rect(rows[+s.dataset.ri])); });
+  box.querySelectorAll('[data-mk]').forEach((b) => { b.onclick = () => dAddBox(rec, rows[+b.dataset.mk]); });
+}
+// Add an element by hand, or from a line of text on the drawing
+function dAddBox(rec, row) {
+  const guess = row ? (DP.kindOf(row.t) || ((DP.markOf(row.t) || {}).el)) : null;
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal"><h2>' + (row ? 'Check this line' : 'Add an element') + '</h2>' + (row ? '<p class="muted">“' + esc(row.t) + '”</p>' : '') +
+    '<label class="f"><span>What is it?</span><select id="dk">' + QTABS.map(([k, l]) => '<option value="' + k + '"' + (k === guess ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span>Mark on the drawing</span><input id="dm" value="' + esc(row ? ((DP.markOf(row.t) || {}).mark || '') : '') + '" placeholder="e.g. F1"></label>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" id="dok">Add</button><button class="btn light" id="dno">Cancel</button></div></div>';
+  document.body.appendChild(bg);
+  bg.querySelector('#dno').onclick = () => bg.remove();
+  bg.querySelector('#dok').onclick = () => {
+    const el = bg.querySelector('#dk').value, mark = bg.querySelector('#dm').value.trim();
+    const e = row ? DP.element(el, mark, row.t, '', rec.ctx.code) : { el, mark, v: {}, d: {}, read: [] };
+    const it = dItem(Object.assign(e, { mark: mark || QEL[el].label, src: 'manual', page: row ? row.p : 0, rect: row ? { page: row.p, x: row.x, y: row.y, x2: row.x2, h: row.h } : null }));
+    const n = rec.notes || {}; const cv = n.cover && (n.cover[el] || (el === 'lintel' ? n.cover.beam : null) || n.cover.all);
+    if (cv && !e.d.cover) { it.d.cover = String(cv); it.read.push('cover (from notes)'); }
+    if (n.fc && !e.d.fc) { it.d.fc = String(n.fc); it.read.push('concrete strength (from notes)'); }
+    rec.items = rec.items || []; rec.items.push(it); DV.open = it.id; dSave(rec); bg.remove(); dPaintList(rec);
+    const card = document.querySelector('[data-it="' + it.id + '"]'); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+}
+
+// ---------------------------------------------------------------- report
+function dReportHtml(rec) {
+  const ctx = Object.assign({}, QDEF_CTX, rec.ctx), L = qAreaLoads(ctx), res = (rec.items || []).map((it) => ({ it, c: dRun(rec, it) }));
+  const s = { ok: 0, bad: 0, warn: 0 }; res.forEach((r) => s[dStatus(r.c)]++);
+  const word = { ok: 'PASS', bad: 'FAIL', warn: 'CHECK' };
+  return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:18px;font-weight:800;letter-spacing:2px">GIRDER <span style="font-size:11px;letter-spacing:1px;font-weight:600">DRAWING CHECK REPORT</span></div><div style="font-size:13px;font-weight:700">' + fmtDate(new Date().toISOString()) + '</div></div>' +
+    '<div class="ph"><div><b>Drawing</b>' + esc(rec.name) + '</div><div><b>File</b>' + esc(rec.file.name) + '</div><div><b>Checked by</b>' + esc(DB.settings.name || '') + (DB.settings.role ? ', ' + esc(DB.settings.role) : '') + '</div>' +
+    '<div style="grid-column:1/-1"><b>Building (loads are worked out from this)</b>' + esc(L.useName) + '; ' + ctx.storeys + ' storey' + (ctx.storeys > 1 ? 's' : '') + '; ' + (ctx.roof === 'concrete' ? 'flat concrete roof' : 'sheet roof') + '; columns at ' + esc(ctx.a) + ' × ' + esc(ctx.b) + ' m; ' + esc(ctx.t) + ' mm slabs; soil ' + esc(ctx.qa) + ' kPa' + (ctx.coastal === 'yes' ? '; near the sea' : '') + '; ' + esc(E.CODES[ctx.code].name) + '</div></div>' +
+    '<div style="border:1.5px solid #000;padding:6px 8px;margin-bottom:8px"><b>' + res.length + ' elements checked: ' + s.bad + ' fail, ' + s.warn + ' need details not on the drawing, ' + s.ok + ' pass.</b></div>' +
+    '<table class="drep"><tr><th>Mark</th><th>Element</th><th>As drawn</th><th>Result</th><th>Problems and notes</th></tr>' + res.map(({ it, c }) => {
+      const st = dStatus(c), notes = c.issues.concat(c.miss.length ? ['Not on the drawing: ' + c.miss.map((k) => D_NAMES[k]).join(', ') + ' (typical value used)'] : []);
+      return '<tr class="' + st + '"><td><b>' + esc(it.mark) + '</b></td><td>' + esc(QEL[it.el].label) + '</td><td>' + esc(dDrawnText(it)) + (it.d.fc ? '<br>Concrete ' + esc(E.fmt(QN(it.d.fc, 0), 1)) + ' MPa' : '') + (it.d.cover ? ', cover ' + esc(it.d.cover) + ' mm' : '') + '</td><td><b>' + word[st] + '</b></td><td>' + (notes.length ? notes.map(esc).join('<br>') : 'All checks pass') + '</td></tr>';
+    }).join('') + '</table>' +
+    '<div class="pfoot">Prepared with GIRDER ' + APP_VERSION + '. Loads are estimated from the building details above, not taken from the engineer\'s calculations. A FAIL is a reason to ask the design engineer to show how the element was designed; it is not proof of an error. Final designs must be signed off by a registered engineer.</div>';
+}
+function dReportText(rec) {
+  const res = (rec.items || []).map((it) => ({ it, c: dRun(rec, it) }));
+  return 'GIRDER drawing check — ' + rec.name + '\n' + res.map(({ it, c }) => {
+    const st = dStatus(c);
+    if (st === 'warn' && c.issues.length) return it.mark + ' (' + QEL[it.el].label + '): CHECK — not on the drawing: ' + c.miss.map((k) => D_NAMES[k]).join(', ') + '; with a typical value: ' + c.issues.join('; ');
+    return it.mark + ' (' + QEL[it.el].label + '): ' + (st === 'ok' ? 'PASS' : st === 'bad' ? 'FAIL — ' + c.issues.join('; ') : 'CHECK — not on the drawing: ' + c.miss.map((k) => D_NAMES[k]).join(', '));
+  }).join('\n');
+}
+function viewDrawingReport(id) {
+  const rec = drawings().find((x) => x.id === id); if (!rec) return go('#/drawings');
+  shell('drawings', '<div class="row" style="justify-content:space-between;align-items:center"><h1 style="margin:0">Report</h1><div class="row"><a class="btn light sm" href="#/drawings/' + rec.id + '">Back to the drawing</a><button class="btn sm" id="dprint">Print or save as PDF</button><button class="btn sec sm" id="dshare">Share</button></div></div><div class="card drepwrap" style="margin-top:10px;overflow:auto">' + dReportHtml(rec) + '</div>');
+  $('#dprint').onclick = () => { $('#print').innerHTML = dReportHtml(rec); setTimeout(() => window.print(), 50); };
+  $('#dshare').onclick = async () => { const t = dReportText(rec); try { if (navigator.share) await navigator.share({ title: 'GIRDER drawing check', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch (e) { /* cancelled */ } };
 }
 
 // ---------------------------------------------------------------- start

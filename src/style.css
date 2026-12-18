@@ -177,3 +177,28 @@ svg.ia{width:100%;max-width:420px;height:auto;background:#fff;border:1px solid v
 .qwhat li{font-size:15px;margin-bottom:4px}
 .qbad li{color:#B91C1C;font-weight:600;margin-bottom:4px}
 .qgood li{color:#15803D;margin-bottom:3px}
+
+/* drawing check */
+.dwrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+.dview{position:sticky;top:10px;padding:10px}
+.dtools{gap:6px;align-items:center;margin-bottom:8px}
+.dscroll{overflow:auto;max-height:78vh;border:1px solid var(--line);border-radius:8px;background:#E5E7EB}
+.dpage{position:relative;margin:0 auto;background:#fff}
+.dpage canvas,.dpage img{display:block}
+.dhl{position:absolute;border:3px solid #DC2626;background:rgba(253,224,71,.35);border-radius:4px;pointer-events:none;animation:dhl 1.2s ease-in-out 2}
+@keyframes dhl{50%{border-color:#F97316}}
+.ditem{border-left:8px solid var(--line);padding:12px 14px}
+.ditem.ok{border-left-color:var(--ok)}.ditem.bad{border-left-color:var(--bad)}.ditem.warn{border-left-color:var(--warn)}
+.dihead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:16px}
+.didrawn{margin:6px 0;font-size:14px;color:#1F2937}
+.dmiss{background:#FEF3C7;color:#78350F;border:1px solid #F59E0B;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;margin-top:6px}
+.ditem input.dneed{border:2px solid #F59E0B;background:#FFFBEB}
+.dnotes{background:#E0F2FE;border:1px solid #0284C7;color:#0C4A6E;font-size:14px}
+.dsrc{font-size:12.5px;margin:6px 0 8px;word-break:break-word}
+.drow{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0;font-size:13px}
+.drt{cursor:pointer;word-break:break-word}
+#dsearch{width:100%;margin-bottom:6px}
+table.drep td{vertical-align:top}
+table.drep tr.bad td{background:#FEE2E2}table.drep tr.warn td{background:#FEF3C7}table.drep tr.ok td{background:#DCFCE7}
+@media print{table.drep tr td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media (max-width:900px){.dwrap{grid-template-columns:minmax(0,1fr)}.dview{position:static}.dscroll{max-height:60vh}}

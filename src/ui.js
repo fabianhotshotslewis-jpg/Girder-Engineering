@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -67,7 +67,10 @@ function mergeDB(local, remote) {
   const es = {};
   for (const e of (remote.estimates || []).concat(local.estimates || [])) { if (!es[e.id] || newer(e.updated, es[e.id].updated)) es[e.id] = e; }
   const estimates = Object.values(es).filter(alive);
-  return Object.assign({}, local, { projects, estimates, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+  const ds = {};
+  for (const e of (remote.drawings || []).concat(local.drawings || [])) { if (!ds[e.id] || newer(e.updated, ds[e.id].updated)) ds[e.id] = e; }
+  const drawings = Object.values(ds).filter(alive);
+  return Object.assign({}, local, { projects, estimates, drawings, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
 }
 async function syncNow(manual) {
   const code = syncCfg().code;
@@ -78,13 +81,13 @@ async function syncNow(manual) {
   try {
     load();
     const remote = await sbGet(code);
-    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.deleted || []);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.deleted || []);
     const merged = mergeDB(DB, remote);
-    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.deleted || []);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.deleted || []);
     DB = merged;
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
-    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], deleted: DB.deleted || [] };
-    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
     syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
     syncSet({ last: new Date().toISOString() });
     if (changedHere && canRerender()) render(); else paintSync();
@@ -609,7 +612,7 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 function shell(active, body) {
   $('#app').innerHTML =
     '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/quick" class="' + (active === 'quick' ? 'on' : '') + '">Quick design</a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/quick" class="' + (active === 'quick' ? 'on' : '') + '">Quick design</a><a href="#/drawings" class="' + (active === 'drawings' ? 'on' : '') + '">Drawing check</a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
     '<main class="wrap">' + body + '</main>';
   paintSync();
 }
@@ -625,6 +628,7 @@ function render() {
   if (r[0] === 'guide') return viewGuide(r[1], r[2]);
   if (r[0] === 'materials') return viewMaterials(r[1]);
   if (r[0] === 'quick') return viewQuick(r[1], r[2]);
+  if (r[0] === 'drawings') return viewDrawings(r[1], r[2]);
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -662,7 +666,7 @@ function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morni
 function viewHome() {
   const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
-  h += '<div class="ghome"><a href="#/quick/footing/design" class="ghbtn"><b>🛠 Design it for me</b><span>Footings, columns, beams, lintels and slabs: sizes, steel, concrete</span></a><a href="#/quick/footing/check" class="ghbtn"><b>📐 Check a design</b><span>Enter what the drawing shows — PASS or FAIL and why</span></a><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
+  h += '<div class="ghome"><a href="#/quick/footing/design" class="ghbtn"><b>🛠 Design it for me</b><span>Footings, columns, beams, lintels and slabs: sizes, steel, concrete</span></a><a href="#/drawings" class="ghbtn"><b>📄 Check a drawing (PDF)</b><span>Upload the structural drawing — GIRDER reads the schedules and checks every element</span></a><a href="#/quick/footing/check" class="ghbtn"><b>📐 Check a design</b><span>Enter what the drawing shows — PASS or FAIL and why</span></a><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
   if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
   h += '<div class="grid g2">';
   for (const p of ps) {
@@ -1166,6 +1170,16 @@ function paintSyncBox() {
 }
 
 const MANUAL = `
+<details class="info"><summary>Checking a structural drawing (PDF)</summary><div>
+<p>Open <b>Drawing check</b> and tap <b>Upload a drawing</b>. Choose the structural drawing as a PDF, or a photo of it. GIRDER shows the drawing on the left and lists every footing, column, beam, lintel and slab it found on the right.</p>
+<p><b>What GIRDER reads:</b> element marks such as F1, C1, B1, GB1, L1 and S1 with their sizes (1500 x 1500 x 300, 230x450, 12" x 12"), the bars (4-Y16, 3T20, 4#5, Y12@150, #4@12", R10@200 links), and from the general notes the concrete strength, the cover, the allowable soil bearing pressure and the design code. The soil bearing pressure and design code it finds are put into the building details.</p>
+<p><b>Building details:</b> open the Building bar above the drawing and describe the building (use, storeys, roof, column spacing). The loads on each element are worked out from these.</p>
+<p><b>The results:</b> each element shows <b>PASS</b>, <b>FAIL</b> with the reason, or <b>CHECK</b> when something it needs is not on the drawing — usually the span of a beam or slab, which is on the plans rather than in the schedule. Tap <b>Details and edit</b> to enter it; the boxes still needing a value are outlined in orange, and boxes marked "from drawing" were read from the drawing. <b>Show on drawing</b> highlights the line the element was read from. A failed element also shows what would work.</p>
+<p><b>Scanned drawings and photos</b> have no text in them. Tap <b>Read a scanned drawing</b> to read them with text recognition; this needs an internet connection and takes a minute or two a page. Check what it finds against the drawing.</p>
+<p><b>Anything missed:</b> open <b>Text on the drawing</b>, search for the mark, and tap <b>+ Check this</b> beside the line. Or tap <b>+ Add an element by hand</b> and type the sizes and bars while looking at the drawing.</p>
+<p><b>Report</b> gives one page listing every element, what is drawn and the result, to print, save as PDF or share. Drawing checks sync between your devices with your projects; the drawing file itself stays on the device it was uploaded on, and you can attach the same file on another device to see it there.</p>
+<p>The loads are estimated from the building details, not taken from the engineer's calculations. A FAIL is a reason to ask the design engineer to show how the element was designed, not proof of an error.</p>
+</div></details>
 <details class="info"><summary>Quick design and checking a drawing</summary><div>
 <p><b>Quick design</b> designs a pad footing, column, beam, lintel or slab from a few plain facts. First open <b>Building</b> and say what the building is: its use (for example classrooms), number of storeys, sheet or concrete roof, column spacing, slab thickness, whether block walls sit on the beams, the soil bearing pressure and whether it is near the sea. GIRDER uses these to work out the load on the element.</p>
 <p><b>Design it for me</b>: enter the sizes you have in mind. GIRDER designs the element to the chosen code. If the sizes do not work, it changes them and says why — for example a footing that is too thin for the column to sit on without punching through. You get what to build (size, bars and spacing, links, cover), the concrete strength, the concrete volume, the steel weight and the cement, sand and stone if it is mixed on site. <b>Save to a project</b> adds it to the project's calculation register; <b>Add to a materials estimate</b> adds the concrete to an estimate.</p>

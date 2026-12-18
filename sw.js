@@ -1,5 +1,5 @@
 // GIRDER service worker — lets the installed app open offline.
-const VERSION = 'girder-v1';
+const VERSION = 'girder-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const CDN_HOSTS = [];
 

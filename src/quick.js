@@ -257,7 +257,7 @@ function qFieldsHtml(list, vals, prefix) {
   const sys = DB.settings.bars === 'imperial' ? 'imperial' : 'metric', BO = E.BARS[sys].map((b) => [b.id, b.label]);
   return '<div class="fg">' + list.map(([k, label, unit, def, opts]) => {
     const val = vals[k] !== undefined ? vals[k] : (unit === 'bar' ? barsFor(sys, [def])[0] : def);
-    if (unit === 'sel' || unit === 'bar') { const o = unit === 'bar' ? BO : opts; return '<label class="f"><span>' + esc(label) + '</span><select data-' + prefix + '="' + k + '">' + o.map(([a, l]) => '<option value="' + esc(a) + '"' + (String(val) === String(a) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'; }
+    if (unit === 'sel' || unit === 'bar') { const o = unit === 'bar' ? (BO.some((x) => x[0] === String(val)) ? BO : [[String(val), E.bar(val).label]].concat(BO)) : opts; return '<label class="f"><span>' + esc(label) + '</span><select data-' + prefix + '="' + k + '">' + o.map(([a, l]) => '<option value="' + esc(a) + '"' + (String(val) === String(a) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'; }
     return '<label class="f"><span>' + esc(label) + (unit ? ' <em>(' + esc(unit) + ')</em>' : '') + '</span><input data-' + prefix + '="' + k + '" inputmode="decimal" value="' + esc(val) + '"></label>';
   }).join('') + '</div>';
 }
@@ -277,8 +277,8 @@ function ctxHtml(ctx) {
     '<label class="f"><span>Near the sea (within about 1 km)</span><select data-c="coastal"><option value="no"' + (ctx.coastal !== 'yes' ? ' selected' : '') + '>No</option><option value="yes"' + (ctx.coastal === 'yes' ? ' selected' : '') + '>Yes</option></select></label>' +
     '</div><p class="muted" style="margin:4px 0 0">Loads used: floors ' + E.fmt(L.floorD, 2) + ' kPa dead + ' + E.fmt(L.floorL, 2) + ' kPa live; roof ' + E.fmt(L.roofD, 2) + ' kPa dead + ' + E.fmt(L.roofL, 2) + ' kPa live. Soil bearing ' + ctx.qa + ' kPa is an assumption unless it comes from the soil report.</p></div></details>';
 }
-function bindCtx(after) {
-  document.querySelectorAll('[data-c]').forEach((el) => { el.onchange = () => { const s = qStore(); s.ctx = Object.assign(qCtx(), { [el.dataset.c]: el.value }); s.ctxOpen = true; qSave(s); after(); }; });
+function bindCtx(after, set) {
+  document.querySelectorAll('[data-c]').forEach((el) => { el.onchange = () => { if (set) { set(el.dataset.c, el.value); after(); return; } const s = qStore(); s.ctx = Object.assign(qCtx(), { [el.dataset.c]: el.value }); s.ctxOpen = true; qSave(s); after(); }; });
   const det = document.querySelector('.qctx'); if (det) det.ontoggle = () => qSave({ ctxOpen: det.open });
 }
 const QTABS = [['footing', 'Pad footing'], ['column', 'Column'], ['beam', 'Beam'], ['lintel', 'Lintel'], ['slab', 'Slab']];
