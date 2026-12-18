@@ -79,8 +79,8 @@ function viewCalculator(tab) {
   cunbind();
   tab = CALC_TABS.find((t) => t[0] === tab) ? tab : (calcState().tab || 'calc');
   const st = calcState(); st.tab = tab; calcSave(st);
-  let h = '<h1>Engineering calculator</h1><div class="tabs">' + CALC_TABS.map(([k, l]) => '<a href="#/calc/' + k + '" class="' + (k === tab ? 'on' : '') + '">' + l + '</a>').join('') + '</div><div id="cbody"></div>';
-  shell('calc', h);
+  let h = '<h1>' + (tab === 'units' || tab === 'table' ? 'Conversions' : 'Calculators') + '</h1><div class="tabs">' + CALC_TABS.map(([k, l]) => '<a href="#/calc/' + k + '" class="' + (k === tab ? 'on' : '') + '">' + l + '</a>').join('') + '</div><div id="cbody"></div>';
+  shell(tab === 'units' || tab === 'table' ? 'conv' : 'calc', h);
   ({ calc: calcBasic, units: calcUnits, table: calcTable, rebar: calcRebar, concrete: calcConcrete, blocks: calcBlocks, roof: calcRoof, shapes: calcShapes })[tab]();
 }
 

@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '2.0.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -611,8 +611,8 @@ function proj(id) { return DB.projects.find((p) => p.id === id); }
 
 function shell(active, body) {
   $('#app').innerHTML =
-    '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION ENGINEERING</small></span></a>' +
-    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a><a href="#/quick" class="' + (active === 'quick' ? 'on' : '') + '">Quick design</a><a href="#/drawings" class="' + (active === 'drawings' ? 'on' : '') + '">Drawing check</a><a href="#/guide" class="' + (active === 'guide' ? 'on' : '') + '">Site guide</a><a href="#/" class="' + (active === 'home' ? 'on' : '') + '">Projects</a><a href="#/materials" class="' + (active === 'materials' ? 'on' : '') + '">Materials</a><a href="#/calc" class="' + (active === 'calc' ? 'on' : '') + '">Calculator</a><a href="#/codes" class="' + (active === 'codes' ? 'on' : '') + '">Code library</a><a href="#/settings" class="' + (active === 'settings' ? 'on' : '') + '">Settings</a></nav></header>' +
+    '<header class="top"><a class="brand" href="#/">' + LOGO + '<span>GIRDER<small>CONSTRUCTION CALCULATOR</small></span></a>' +
+    '<nav><a href="#/settings" id="syncpill" class="syncpill" style="display:none" title="Cloud sync — open Settings"></a>' + [['home', '#/', 'Home'], ['calc', '#/calc/calc', 'Calculators'], ['conv', '#/calc/units', 'Conversions'], ['materials', '#/materials', 'Materials'], ['search', '#/search', 'Search']].concat(DB.settings.eng ? [['projects', '#/projects', 'Projects'], ['quick', '#/quick', 'Quick design'], ['drawings', '#/drawings', 'Drawing check'], ['guide', '#/guide', 'Site guide'], ['codes', '#/codes', 'Code library']] : []).concat([['settings', '#/settings', 'Settings']]).map(([k, h, l]) => '<a href="' + h + '" class="' + (active === k ? 'on' : '') + '">' + l + '</a>').join('') + '</nav></header>' +
     '<main class="wrap">' + body + '</main>';
   paintSync();
 }
@@ -629,6 +629,10 @@ function render() {
   if (r[0] === 'materials') return viewMaterials(r[1]);
   if (r[0] === 'quick') return viewQuick(r[1], r[2]);
   if (r[0] === 'drawings') return viewDrawings(r[1], r[2]);
+  if (r[0] === 'search') return viewSearch(r.slice(1).join('/'));
+  if (r[0] === 'ref') return viewRef(r[1], r[2]);
+  if (r[0] === 'm') return viewMCalc(r[1]);
+  if (r[0] === 'projects') return viewHome();
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
     const P = proj(r[1]);
@@ -639,7 +643,7 @@ function render() {
     return viewProject(P);
   }
   if (r[0] === 'newproject') return viewProjectForm(null);
-  return viewHome();
+  return viewHub();
 }
 
 // ---------------------------------------------------------------- first run
@@ -665,7 +669,7 @@ function firstRun() {
 function greet() { const h = new Date().getHours(); return (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ', ' + DB.settings.name.split(' ')[0]; }
 function viewHome() {
   const ps = DB.projects.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
-  let h = '<div class="row" style="justify-content:space-between"><h1>' + esc(greet()) + '</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
+  let h = '<div class="row" style="justify-content:space-between"><h1>Projects</h1><a class="btn" href="#/newproject">＋ New project</a></div>';
   h += '<div class="ghome"><a href="#/quick/footing/design" class="ghbtn"><b>🛠 Design it for me</b><span>Footings, columns, beams, lintels and slabs: sizes, steel, concrete</span></a><a href="#/drawings" class="ghbtn"><b>📄 Check a drawing (PDF)</b><span>Upload the structural drawing — GIRDER reads the schedules and checks every element</span></a><a href="#/quick/footing/check" class="ghbtn"><b>📐 Check a design</b><span>Enter what the drawing shows — PASS or FAIL and why</span></a><a href="#/guide/crack" class="ghbtn"><b>🔍 Diagnose a crack</b><span>Tell GIRDER what you see — get the likely cause and what to do</span></a><a href="#/guide/design" class="ghbtn"><b>📘 How is it designed?</b><span>Beams, slabs, columns, footings, walls and roofs in plain English</span></a><a href="#/guide/checks" class="ghbtn"><b>✅ Concrete pour checks</b><span>What to check before, during and after a pour</span></a><a href="#/materials" class="ghbtn"><b>🧱 Materials estimate</b><span>Cement, sand, stone, blocks, roof sheets, timber and backfill for a job</span></a><a href="#/calc" class="ghbtn"><b>🧮 Calculator</b><span>Areas, volumes, blocks, rebar and unit conversions</span></a></div>';
   if (!ps.length) h += '<div class="card empty"><h2>No projects yet</h2><p>Create a project first. GIRDER picks the design code from its location and contract, and every calculation in it uses that one code.</p><a class="btn" href="#/newproject">＋ Create your first project</a></div>';
   h += '<div class="grid g2">';
@@ -675,7 +679,7 @@ function viewHome() {
       '<div class="row" style="margin-top:10px"><span class="pill navy">' + esc(p.code ? E.CODES[p.code].short : 'No code chosen') + '</span><span class="pill">' + n + ' calculation' + (n === 1 ? '' : 's') + '</span>' +
       (bad ? '<span class="pill bad">' + bad + ' not passing</span>' : '') + (so ? '<span class="pill ok">' + so + ' signed off</span>' : '') + '</div></div>';
   }
-  shell('home', h + '</div>');
+  shell('projects', h + '</div>');
   document.querySelectorAll('[data-p]').forEach((el) => { el.onclick = () => go('#/p/' + el.dataset.p); });
 }
 
@@ -683,7 +687,7 @@ function viewHome() {
 function viewProjectForm(P) {
   const p = P || { name: '', client: '', location: '', country: 'Jamaica', ptype: 'School', contractCode: '', ref: '' };
   const opt = (arr, v) => arr.map((x) => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
-  shell('home', '<h1>' + (P ? 'Edit project' : 'New project') + '</h1><div class="card" style="max-width:640px">' +
+  shell('projects', '<h1>' + (P ? 'Edit project' : 'New project') + '</h1><div class="card" style="max-width:640px">' +
     '<label class="f"><span>Project name</span><input id="pn" value="' + esc(p.name) + '" placeholder="e.g. Carisbrook Primary and Infant — repairs"></label>' +
     '<div class="fg"><label class="f"><span>Project / contract no.</span><input id="pref" value="' + esc(p.ref || '') + '"></label>' +
     '<label class="f"><span>Client</span><input id="pc" value="' + esc(p.client) + '"></label>' +
@@ -719,7 +723,7 @@ function viewProjectForm(P) {
       });
     } else doSave();
   };
-  if (P) $('#del').onclick = () => confirmBox('Delete <b>' + esc(P.name) + '</b> and all ' + P.calcs.length + ' calculations? This cannot be undone.', 'Delete', () => { DB.projects = DB.projects.filter((x) => x !== P); markDeleted(P.id); save(); go('#/'); });
+  if (P) $('#del').onclick = () => confirmBox('Delete <b>' + esc(P.name) + '</b> and all ' + P.calcs.length + ' calculations? This cannot be undone.', 'Delete', () => { DB.projects = DB.projects.filter((x) => x !== P); markDeleted(P.id); save(); go('#/projects'); });
 }
 
 // ---------------------------------------------------------------- project overview
@@ -745,7 +749,7 @@ function viewProject(P) {
   }
   h += '</div>';
   h += '<h3>Recent calculations</h3>' + registerTable(P, live.slice().sort((a, b) => (b.updated || '').localeCompare(a.updated || '')).slice(0, 8));
-  shell('home', h); bindRegister(P);
+  shell('projects', h); bindRegister(P);
   $('#exj').onclick = () => download(P.name.replace(/[^\w\- ]+/g, '') + ' - GIRDER summary.json', JSON.stringify(projectSummary(P), null, 1));
   $('#exq').onclick = () => {
     const q = projectSummary(P).quantities;
@@ -792,7 +796,7 @@ function viewRegister(P) {
   let h = '<h1 style="margin-bottom:2px">' + esc(P.name) + '</h1><div class="muted" style="margin-bottom:12px">' + esc(E.CODES[P.code].name) + '</div>' + projTabs(P, 'reg');
   h += '<div class="row" style="margin-bottom:12px"><select id="rf" style="width:auto">' + [['all', 'All calculations'], ['open', 'Not yet signed off'], ['Signed off', 'Signed off'], ['Superseded', 'Superseded']].map(([v, l]) => '<option value="' + v + '"' + (v === filt ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<button class="btn light" id="prr">Print register</button><button class="btn light" id="csv">Export CSV</button></div>';
-  shell('home', h + registerTable(P, list));
+  shell('projects', h + registerTable(P, list));
   bindRegister(P);
   $('#rf').onchange = () => { sessionStorage.setItem('girder.regfilter', $('#rf').value); render(); };
   $('#prr').onclick = () => printRegister(P, list);
@@ -896,7 +900,7 @@ function viewCalc(P, c, type) {
   if (locked) h += '<div class="banner ' + (c.status === 'Superseded' ? 'warn' : 'ok') + '" style="margin-top:12px">' + (c.status === 'Superseded' ? 'Superseded — kept for the record. Duplicate it to make a current calculation.' : 'Signed off by ' + esc(c.signedBy || '') + ' — inputs are locked. Set the status back to Draft to change it.') + '</div>';
   const wide = fields(type, code).some((f) => f.wideList);
   h += '<div style="height:12px"></div><div class="calc' + (wide ? ' wide' : '') + '"><div><div class="card" id="form">' + formHtml(type, code, v, locked) + '</div>' + infoFor(type, code) + (c ? signoffHtml(c) : '') + '</div><div class="res" id="res"></div></div>';
-  shell('home', h);
+  shell('projects', h);
   let R;
   const calc = () => { if (!locked) readForm(type, code, v); R = E.run(type, code, normalise(type, code, v)); $('#res').innerHTML = resultHtml(R, P); };
   let t = null;
@@ -1044,7 +1048,7 @@ function viewCompare(P, c) {
     h += '<tr' + (k === c.code ? ' style="background:#E0E7FF"' : '') + '><td><b>' + esc(E.CODES[k].short) + '</b>' + (k === c.code ? '<div><span class="pill navy" style="margin-top:4px">Project code</span></div>' : '') + '</td><td>' + (v.fc ? esc(v.fc) + ' MPa ' + esc(E.CODES[k].concrete) : '—') + '</td><td>' + resultPill(R.ok) + '</td><td>' + R.summary.map(esc).join('<br>') + '</td><td>' + (fails.length ? fails.map(esc).join('<br>') : (R.warns.length && !R.checks.length ? esc(R.warns[0]) : '—')) + '</td></tr>';
   }
   h += '</table></div>';
-  shell('home', h);
+  shell('projects', h);
 }
 
 // ---------------------------------------------------------------- printing
@@ -1109,10 +1113,12 @@ function viewSettings() {
     '<label class="f"><span>Bar sizes for new calculations</span><select id="sbz"><option value="metric"' + (S.bars !== 'imperial' ? ' selected' : '') + '>Metric (10, 12, 16 mm …)</option><option value="imperial"' + (S.bars === 'imperial' ? ' selected' : '') + '>Imperial (#3, #4, #5 …)</option></select></label>' +
     '<button class="btn" id="ss">Save</button></div>' +
     '<div class="card"><h2>Backup</h2><p class="muted">Your projects are kept on this device. Export a backup file regularly, or set an automatic backup folder in the Windows app.</p><div class="row"><button class="btn sec" id="ex">Export backup</button><label class="btn light" style="cursor:pointer">Import backup<input type="file" id="im" accept=".json" style="display:none"></label></div><div id="auto"></div></div>' +
+    '<div class="card"><h2>Engineering tools</h2><p class="muted">Design calculations to the codes, quick design, drawing check and the code library. Hidden unless you turn them on.</p><label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="seng"' + (S.eng ? ' checked' : '') + '> Show the engineering tools</label></div>' +
     '<div class="card"><h2>Cloud sync</h2><div id="syncbox"></div></div>' +
     '<div class="card"><h2>Updates</h2><p>Version <b>' + APP_VERSION + '</b></p><div id="upd"></div></div></div>' +
     '<div class="card manual" id="manual"><h2>User manual</h2>' + MANUAL + '</div>';
   shell('settings', h);
+  $('#seng').onchange = (e) => { S.eng = e.target.checked; save(); toast(S.eng ? 'Engineering tools shown' : 'Engineering tools hidden'); viewSettings(); };
   $('#ss').onclick = () => { S.name = $('#sn').value.trim() || S.name; S.role = $('#sr').value.trim(); S.bars = $('#sbz').value; save(); toast('Settings saved'); };
   $('#ex').onclick = () => download('GIRDER-backup-' + today() + '.json', JSON.stringify(DB, null, 1));
   paintSyncBox();
@@ -1170,6 +1176,16 @@ function paintSyncBox() {
 }
 
 const MANUAL = `
+<details class="info" open><summary>Home, calculators, conversions and search</summary><div>
+<p><b>Home</b> has a search box and tiles for everything in GIRDER: calculators, conversions, materials calculators, the reference library (Look things up) and the site guide.</p>
+<p><b>Search</b> finds calculators, reference topics and site guide pages that match your words, for example <i>rebar weight</i>, <i>blocks per square metre</i>, <i>lap length</i>, <i>curing</i> or <i>retention</i>. Tap a result to open it. Recent searches show under the search box on Home.</p>
+<p>Type a <b>conversion</b> into search and the answer shows at the top: <i>3000 psi to MPa</i>, <i>5 ft 6 in to mm</i>, <i>5'6"</i>, <i>20 yd3 to m3</i>, <i>90 F to C</i>. A value with no target unit (<i>100 kPa</i>) is shown in all the common units. Type a <b>sum</b> (<i>12 x 3.5 x 0.15</i>) and the result shows.</p>
+<p><b>Search the web</b> at the bottom of the results opens Google, YouTube or picture results in your web browser, with "construction" added so the results stay on topic. It needs an internet connection.</p>
+<p><b>Calculators</b>: scientific calculator, concrete, blocks, rebar, roof and slopes, and shapes. <b>Conversions</b>: the unit converter (enter length × width to get an area, and so on) and imperial ↔ metric tables.</p>
+<p><b>Materials calculators</b> on Home work out the materials for one piece of work (a slab, a block wall, render, a roof) straight away. <b>Add to a materials estimate</b> puts it into a list for a whole job under <b>Materials</b>.</p>
+<p><b>Look things up</b> holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
+<p><b>Engineering tools</b> (projects and code calculations, quick design, drawing check, code library) are hidden. Turn them on in Settings → Engineering tools; the sections below on those tools apply once they are shown.</p>
+</div></details>
 <details class="info"><summary>Checking a structural drawing (PDF)</summary><div>
 <p>Open <b>Drawing check</b> and tap <b>Upload a drawing</b>. Choose the structural drawing as a PDF, or a photo of it. GIRDER shows the drawing on the left and lists every footing, column, beam, lintel and slab it found on the right.</p>
 <p><b>What GIRDER reads:</b> element marks such as F1, C1, B1, GB1, L1 and S1 with their sizes (1500 x 1500 x 300, 230x450, 12" x 12"), the bars (4-Y16, 3T20, 4#5, Y12@150, #4@12", R10@200 links), and from the general notes the concrete strength, the cover, the allowable soil bearing pressure and the design code. The soil bearing pressure and design code it finds are put into the building details.</p>
