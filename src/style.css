@@ -230,3 +230,4 @@ table.drep tr.bad td{background:#FEE2E2}table.drep tr.warn td{background:#FEF3C7
 .lrows{display:flex;flex-direction:column}
 .lrow{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:9px 2px;border-bottom:1px solid #E2E8F0;cursor:pointer}
 .lrow input{width:20px;height:20px}
+.hbest{border-left:8px solid var(--ok)}.hbest h2{margin:4px 0 8px}

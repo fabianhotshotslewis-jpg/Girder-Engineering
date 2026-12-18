@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1182,7 +1182,7 @@ function paintSyncBox() {
 const MANUAL = `
 <details class="info" open><summary>Home, calculators, conversions and search</summary><div>
 <p><b>Home</b> has a search box and tiles for everything in GIRDER: calculators, conversions, materials calculators, the reference library (Look things up) and the site guide.</p>
-<p><b>Search</b> finds calculators, reference topics and site guide pages that match your words, for example <i>rebar weight</i>, <i>blocks per square metre</i>, <i>lap length</i>, <i>curing</i> or <i>retention</i>. Tap a result to open it. Recent searches show under the search box on Home.</p>
+<p><b>Search</b> finds calculators, reference topics and site guide pages. Type a few words (<i>rebar weight</i>, <i>lap length</i>, <i>retention</i>) or ask a question the way you would on site (<i>can I take down shoring from under a slab at 14 days</i>, <i>how deep should a footing be</i>, <i>what size wire for an AC</i>). Site words such as shoring, shuttering, zinc and iron are understood. When a reference topic matches best, its answer shows in full at the top, with other results below. Tap a result to open it. Recent searches show under the search box on Home.</p>
 <p>Type a <b>conversion</b> into search and the answer shows at the top: <i>3000 psi to MPa</i>, <i>5 ft 6 in to mm</i>, <i>5'6"</i>, <i>20 yd3 to m3</i>, <i>90 F to C</i>. A value with no target unit (<i>100 kPa</i>) is shown in all the common units. Type a <b>sum</b> (<i>12 x 3.5 x 0.15</i>) and the result shows.</p>
 <p><b>Search the web</b> at the bottom of the results opens Google, YouTube or picture results in your web browser, with "construction" added so the results stay on topic. It needs an internet connection.</p>
 <p><b>Calculators</b>: scientific calculator, concrete, blocks, rebar, roof and slopes, and shapes. <b>Conversions</b>: the unit converter (enter length × width to get an area, and so on) and imperial ↔ metric tables.</p>

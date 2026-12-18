@@ -240,6 +240,7 @@ table.drep tr.bad td{background:#FEE2E2}table.drep tr.warn td{background:#FEF3C7
 .lrows{display:flex;flex-direction:column}
 .lrow{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:9px 2px;border-bottom:1px solid #E2E8F0;cursor:pointer}
 .lrow input{width:20px;height:20px}
+.hbest{border-left:8px solid var(--ok)}.hbest h2{margin:4px 0 8px}
 
 </style>
 </head>
@@ -2528,7 +2529,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API; else 
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -3709,7 +3710,7 @@ function paintSyncBox() {
 const MANUAL = `
 <details class="info" open><summary>Home, calculators, conversions and search</summary><div>
 <p><b>Home</b> has a search box and tiles for everything in GIRDER: calculators, conversions, materials calculators, the reference library (Look things up) and the site guide.</p>
-<p><b>Search</b> finds calculators, reference topics and site guide pages that match your words, for example <i>rebar weight</i>, <i>blocks per square metre</i>, <i>lap length</i>, <i>curing</i> or <i>retention</i>. Tap a result to open it. Recent searches show under the search box on Home.</p>
+<p><b>Search</b> finds calculators, reference topics and site guide pages. Type a few words (<i>rebar weight</i>, <i>lap length</i>, <i>retention</i>) or ask a question the way you would on site (<i>can I take down shoring from under a slab at 14 days</i>, <i>how deep should a footing be</i>, <i>what size wire for an AC</i>). Site words such as shoring, shuttering, zinc and iron are understood. When a reference topic matches best, its answer shows in full at the top, with other results below. Tap a result to open it. Recent searches show under the search box on Home.</p>
 <p>Type a <b>conversion</b> into search and the answer shows at the top: <i>3000 psi to MPa</i>, <i>5 ft 6 in to mm</i>, <i>5'6"</i>, <i>20 yd3 to m3</i>, <i>90 F to C</i>. A value with no target unit (<i>100 kPa</i>) is shown in all the common units. Type a <b>sum</b> (<i>12 x 3.5 x 0.15</i>) and the result shows.</p>
 <p><b>Search the web</b> at the bottom of the results opens Google, YouTube or picture results in your web browser, with "construction" added so the results stay on topic. It needs an internet connection.</p>
 <p><b>Calculators</b>: scientific calculator, concrete, blocks, rebar, roof and slopes, and shapes. <b>Conversions</b>: the unit converter (enter length × width to get an area, and so on) and imperial ↔ metric tables.</p>
@@ -5878,13 +5879,13 @@ const REF_CATS = ['Concrete', 'Steel and rebar', 'Blocks, mortar and render', 'R
 const REF = [
   // ---- Concrete
   ['mixes', 'Concrete', 'Concrete mix ratios and what they are for', 'mix ratio 1:2:4 1:1.5:3 1:3:6 cement sand stone nominal mix grade strength blinding', '<table><tr><th>Mix (cement : sand : stone)</th><th>About</th><th>Use</th></tr><tr><td>1 : 1.5 : 3</td><td>25 MPa (3500 psi)</td><td>Columns, beams, suspended slabs, water tanks</td></tr><tr><td>1 : 2 : 4</td><td>20 MPa (3000 psi)</td><td>Footings, ground beams, floor slabs, lintels</td></tr><tr><td>1 : 3 : 6</td><td>10 MPa (1500 psi)</td><td>Blinding under footings, mass fill</td></tr></table><p>Strengths are typical for a well-made site mix with good materials and little water. Ready-mix is ordered by strength (for example 3000 psi), not by ratio. Use the <b>Concrete</b> calculator for bags of cement, sand and stone.</p>'],
-  ['cementper', 'Concrete', 'Cement, sand and stone in one cubic metre (or yard)', 'bags cement per cubic metre yard m3 yd3 how much cement sand stone quantity', '<table><tr><th>Mix</th><th>Cement per m³</th><th>Bags (42.5 kg)</th><th>Sand m³</th><th>Stone m³</th></tr><tr><td>1 : 1.5 : 3</td><td>about 400 kg</td><td>9½</td><td>0.42</td><td>0.84</td></tr><tr><td>1 : 2 : 4</td><td>about 320 kg</td><td>7½</td><td>0.44</td><td>0.88</td></tr><tr><td>1 : 3 : 6</td><td>about 220 kg</td><td>5</td><td>0.46</td><td>0.92</td></tr></table><p>Per cubic yard multiply by 0.765 (1 : 2 : 4 is about 5¾ bags per yd³). Add 5 to 10% for waste. The dry materials take up about 1.54 times the volume of the finished concrete because they pack together when water is added.</p>'],
+  ['cementper', 'Concrete', 'Cement, sand and stone in one cubic metre (or yard)', 'bags cement per cubic metre yard m3 yd3 how much cement sand stone quantity 1:2:4 1:1.5:3 1:3:6 cement needed', '<table><tr><th>Mix</th><th>Cement per m³</th><th>Bags (42.5 kg)</th><th>Sand m³</th><th>Stone m³</th></tr><tr><td>1 : 1.5 : 3</td><td>about 400 kg</td><td>9½</td><td>0.42</td><td>0.84</td></tr><tr><td>1 : 2 : 4</td><td>about 320 kg</td><td>7½</td><td>0.44</td><td>0.88</td></tr><tr><td>1 : 3 : 6</td><td>about 220 kg</td><td>5</td><td>0.46</td><td>0.92</td></tr></table><p>Per cubic yard multiply by 0.765 (1 : 2 : 4 is about 5¾ bags per yd³). Add 5 to 10% for waste. The dry materials take up about 1.54 times the volume of the finished concrete because they pack together when water is added.</p>'],
   ['psi', 'Concrete', 'Concrete strength: psi, MPa, cube and cylinder', 'psi mpa n/mm2 strength grade c20 c25 c30 cube cylinder fc f\'c 2500 3000 3500 4000', '<table><tr><th>psi</th><th>MPa (cylinder)</th><th>Approx. cube</th><th>BS / EC grade</th></tr><tr><td>2500</td><td>17.2</td><td>21</td><td>C16/20</td></tr><tr><td>3000</td><td>20.7</td><td>25</td><td>C20/25</td></tr><tr><td>3500</td><td>24.1</td><td>30</td><td>C25/30</td></tr><tr><td>4000</td><td>27.6</td><td>35</td><td>C28/35</td></tr><tr><td>5000</td><td>34.5</td><td>43</td><td>C35/45</td></tr></table><p>US (ACI) drawings give cylinder strength f\'c in psi; British drawings give cube strength (C25 = 25 N/mm² cube); Eurocode gives both (C25/30 = 25 cylinder / 30 cube). A cylinder reads about 80% of a cube made from the same concrete. 1 MPa = 1 N/mm² = 145 psi.</p>'],
   ['gain', 'Concrete', 'How fast concrete gains strength', 'strength gain 7 days 14 days 28 days cube test result early', '<p>With ordinary Portland cement and warm weather, concrete typically reaches about <b>65 to 70%</b> of its 28-day strength at 7 days, about <b>90%</b> at 14 days and the full specified strength at <b>28 days</b>. A 7-day cube result well under 65% is a warning sign worth raising early. Cold weather and poor curing slow the gain.</p>'],
   ['curing', 'Concrete', 'Curing concrete', 'curing water wet hessian cure keep moist how long days plastic sheet', '<p>Keep new concrete wet for at least <b>7 days</b> (longer in hot, windy weather): ponding water on slabs, wet hessian or sacking kept damp, or plastic sheet held down at the edges. Start as soon as the surface can be touched without marking. Concrete that dries out early can lose a large part of its strength at the surface and crack.</p>'],
   ['slump', 'Concrete', 'Slump test', 'slump test cone workability wet dry concrete mm inches', '<p>Fill the cone in three layers, rodding each layer 25 times, lift the cone straight up, and measure how far the concrete drops. Typical: <b>75 to 100 mm (3 to 4 in)</b> for slabs, beams and columns; 25 to 75 mm for footings and mass concrete; up to 150 mm for heavily reinforced or pumped work. Higher slump than specified usually means extra water was added, which weakens the concrete.</p>'],
   ['wcr', 'Concrete', 'Water–cement ratio', 'water cement ratio w/c water how much water per bag', '<p>Strength depends mostly on how much water is used for each bag of cement. Structural concrete is normally 0.45 to 0.55: about <b>19 to 23 litres (5 to 6 US gallons) of water per 42.5 kg bag</b>, less any water already in wet sand. Every extra bucket of water to make it "easier to work" costs strength.</p>'],
-  ['striking', 'Concrete', 'When formwork can come off', 'striking formwork remove props shuttering how long days strip formwork soffit', '<p>Common rules of thumb in warm weather with ordinary Portland cement (the engineer\'s instruction governs):</p><ul><li>Sides of beams, columns and walls: <b>1 to 2 days</b></li><li>Slab soffit panels, with props left in: <b>4 to 7 days</b></li><li>Props under slabs: <b>14 days</b></li><li>Props under beams: <b>14 to 21 days</b></li><li>Cantilevers: not until the engineer says so</li></ul><p>Never remove props while there is load from floors above being built.</p>'],
+  ['striking', 'Concrete', 'When formwork and props (shoring) can come off', 'striking formwork remove props shoring shores take down props falsework back-propping backprop strip forms when how many days 7 14 21 28 slab beam soffit', '<p>Common rules of thumb in warm weather with ordinary Portland cement. The engineer\'s instruction governs.</p><table><tr><th>What</th><th>Usually not before</th></tr><tr><td>Sides of beams, columns and walls</td><td>1 to 2 days</td></tr><tr><td>Slab soffit panels, with the props left in</td><td>4 to 7 days</td></tr><tr><td><b>Props (shoring) under slabs</b></td><td><b>14 days</b></td></tr><tr><td>Props under beams</td><td>14 to 21 days</td></tr><tr><td>Cantilevers, long spans, transfer beams</td><td>21 to 28 days, or when the engineer says</td></tr></table><p><b>So at 14 days</b>, taking the props from under an ordinary suspended slab is usually acceptable, provided that:</p><ul><li>the engineer or specification does not ask for longer;</li><li>the 7-day cubes reached about 65 to 70% of the specified strength;</li><li>the concrete was cured properly and the weather was not cold;</li><li>nothing heavy is stored on it, and no floor above is being built on it (if there is, leave the props in or back-prop);</li><li>props come out evenly from mid-span toward the supports, not all from one side.</li></ul><p>Leave props longer under beams that carry the slab, cantilevers and long spans. If in doubt, take the props out a few at a time and watch for sagging or cracking.</p>'],
   ['cubes', 'Concrete', 'Taking concrete cubes or cylinders', 'cube test cylinder sample testing how many sets pour', '<p>Take samples from the middle of the load, not the first or last bit. A set is usually three cubes (150 mm) or cylinders (150 × 300 mm or 4 × 8 in), made in layers and compacted, kept covered and damp, then sent for testing — one set at 7 days and one or two at 28 days. Common practice is at least one set for each day\'s pour and for each 50 to 100 m³ (or as the specification says). Label each with date, location and truck ticket.</p>'],
   ['honeycomb', 'Concrete', 'Honeycombing, cold joints and other defects', 'honeycomb honeycombing voids cold joint bleeding segregation spalling defects', '<ul><li><b>Honeycombing</b>: stony patches with gaps, from poor vibration, grout leaking from formwork or concrete dropped from too high. Small areas are cut back and patched; large areas over steel need the engineer.</li><li><b>Cold joint</b>: a line where fresh concrete was placed on concrete that had already set, without a planned joint. Weak and can leak.</li><li><b>Segregation</b>: stone separating from the paste, from dropping more than about 1.5 m or over-vibrating.</li><li><b>Spalling</b>: concrete breaking off, usually because steel near the surface has rusted.</li></ul>'],
   ['ready', 'Concrete', 'Ordering ready-mix concrete', 'ready mix truck order cubic yards metres truck load how many trucks', '<p>A typical truck carries about <b>6 to 8 m³ (8 to 10 yd³)</b>. Order by strength, maximum stone size, slump and volume, and add 5 to 10% to the measured volume for waste and uneven ground. Check the delivery ticket (strength, time batched) before it is placed; concrete is normally to be placed within 90 minutes of batching.</p>'],
@@ -5972,7 +5973,13 @@ const REF = [
   ['g_plumb', 'Words and meanings', 'Plumb, level and square', 'plumb level square spirit level line', '<p><b>Plumb</b>: truly vertical, checked with a spirit level or plumb bob. <b>Level</b>: truly horizontal. <b>Square</b>: at 90°, checked with a square or the 3-4-5 rule.</p>'],
   ['g_bond', 'Words and meanings', 'Bond (blockwork)', 'bond stretcher bond half bond blockwork pattern', '<p>The pattern blocks are laid in. <b>Stretcher (half) bond</b>, with each block over the joint below, is normal for blockwork; corners and junctions must be bonded or tied together, not just butted.</p>'],
   ['g_weep', 'Words and meanings', 'Weep holes', 'weep holes retaining wall drain holes', '<p>Small drain holes near the bottom of retaining walls and cavity walls that let trapped water out, so pressure does not build up behind the wall.</p>'],
-  ['g_tieback', 'Words and meanings', 'Slab on grade and suspended slab', 'slab on grade ground slab suspended slab', '<p>A <b>slab on grade</b> (ground slab) sits on compacted fill and carries little bending. A <b>suspended slab</b> spans between beams or walls and needs designed steel and props until it is strong enough.</p>']
+  ['g_tieback', 'Words and meanings', 'Slab on grade and suspended slab', 'slab on grade ground slab suspended slab', '<p>A <b>slab on grade</b> (ground slab) sits on compacted fill and carries little bending. A <b>suspended slab</b> spans between beams or walls and needs designed steel and props until it is strong enough.</p>'],
+  ['loadslab', 'Concrete', 'When a new slab can be walked on, built on or loaded', 'load slab walk on build on new slab block walls on slab store materials on slab how soon days', '<ul><li>Walk on it carefully: about <b>1 day</b>.</li><li>Set out and light work: <b>2 to 3 days</b>.</li><li>Start block walls on a ground slab: about <b>3 days</b>; on a suspended slab, wait until props can come out (usually 14 days) or keep props in under it.</li><li>Stacking blocks, cement or steel on a suspended slab: spread the load, keep it near the supports and not before about 7 days with props still in.</li><li>Full design load: <b>28 days</b>.</li></ul><p>Rules of thumb for warm weather; cold weather, poor curing or weak cubes mean longer.</p>'],
+  ['hotweather', 'Concrete', 'Pouring concrete in hot weather or rain', 'hot weather sun rain pour concrete raining weather', '<p><b>Hot sun:</b> wet the formwork, base and blocks before pouring, keep stone and water shaded, pour early in the morning, finish quickly and start curing as soon as the surface can be touched. Do not add water to bring back workability.</p><p><b>Rain:</b> do not pour in heavy rain. Have plastic sheets ready; if rain starts, cover the fresh concrete, and stop at a planned construction joint if it gets heavy. Rain on fresh concrete washes out cement and weakens the surface.</p>'],
+  ['fdepth', 'Earthworks and drainage', 'How deep a footing should go', 'footing depth how deep foundation depth bearing firm ground strip footing pad footing below ground', '<p>Rule of thumb: the bottom of a footing goes through topsoil, fill and soft ground into <b>firm, undisturbed natural ground</b>, and at least <b>600 mm (2 ft)</b> below finished ground — in practice commonly <b>900 mm to 1.2 m (3 to 4 ft)</b> for schools and houses. Go deeper where the ground is soft, filled, near a slope or near trees, and step footings on sloping ground. The drawings and the engineer (after seeing the bottom of the dig) decide.</p>'],
+  ['backfillwhen', 'Earthworks and drainage', 'When and how to backfill', 'backfill when backfilling foundation walls compact layers', '<p>Backfill against foundation walls after the concrete and core fill have gained strength (usually about 7 days) and, for walls that retain earth, after the ground slab or beams that brace them are in. Fill both sides evenly, in layers of 150 to 200 mm (6 to 8 in), watered and compacted. Keep heavy compactors back from new walls.</p>'],
+  ['blockday', 'Blocks, mortar and render', 'How high to lay blockwork in a day', 'block wall how high per day courses lay blocks in a day lift', '<p>About <b>1.2 to 1.5 m (6 to 8 courses)</b> a day, then let the mortar set before going higher — more in one lift and the wall can squeeze out of line or fall in wind. Fill cores with steel in lifts as the wall goes up (or at most every 1.2 m), and leave the wall braced until the ring beam is cast.</p>'],
+  ['addwater', 'Concrete', 'Adding water to concrete on site', 'add water concrete truck too dry too stiff retemper slump', '<p>Water should not be added to ready-mix on site without the supplier\'s and engineer\'s agreement. A bucket of water per cubic metre can cut the strength by several MPa. If the mix is too stiff to place, ask for a plasticiser or a wetter mix at the plant, and record any water added on the delivery ticket.</p>'],
 ];
 
 // ---------------------------------------------------------------- HOME, SEARCH AND LOOK-UP
@@ -6089,7 +6096,29 @@ function conv(cat, v, from, to) {
 
 // ---- search across tools, reference, site guide
 const words = (s) => s.toLowerCase().replace(/[^a-z0-9#°/.:\s-]/g, ' ').split(/\s+/).filter((w) => w.length > 1 || /\d/.test(w));
-const STOP = new Set(['the', 'and', 'for', 'how', 'what', 'is', 'of', 'to', 'in', 'a', 'do', 'does', 'much', 'many', 'i', 'my', 'on', 'with', 'are', 'can', 'need', 'should', 'when', 'why', 'which', 'it', 'be', 'per', 'an', 'or', 'from', 'about']);
+const STOP = new Set(['the', 'and', 'for', 'how', 'what', 'is', 'of', 'to', 'in', 'a', 'do', 'does', 'much', 'many', 'i', 'my', 'on', 'with', 'are', 'can', 'could', 'would', 'need', 'should', 'when', 'why', 'which', 'it', 'its', 'be', 'per', 'an', 'or', 'from', 'about', 'we', 'you', 'your', 'our', 'me', 'there', 'this', 'that', 'these', 'those', 'will', 'shall', 'must', 'at', 'after', 'before', 'under', 'over', 'into', 'up', 'out', 'off', 'get', 'got', 'put', 'use', 'used', 'using', 'go', 'take', 'make', 'have', 'has', 'is it', 'ok', 'okay', 'safe', 'way', 'best', 'right', 'good', 'any', 'some', 'if', 'than', 'then', 'by', 'as', 'was', 'were', 'been', 'am', 'yes', 'no', 'not', 'too', 'very', 'long', 'enough', 'need', 'doing', 'done', 'tell', 'know', 'there', 'please']);
+// site words people use for the same thing, so a question finds the topic
+const SYN = {
+  shoring: 'props falsework striking', shore: 'props striking', shores: 'props striking', prop: 'props', propping: 'props striking', backprop: 'props', backpropping: 'props',
+  remove: 'striking strip', removing: 'striking strip', strip: 'striking', stripping: 'striking', strike: 'striking', down: 'striking', dismantle: 'striking', release: 'striking',
+  shuttering: 'formwork', forms: 'formwork', form: 'formwork', boxing: 'formwork', scaffold: 'falsework props',
+  rebar: 'steel bars reinforcement', steel: 'rebar reinforcement', bars: 'rebar', bar: 'rebar', iron: 'rebar steel', reinforcement: 'rebar steel',
+  zinc: 'roof sheets', sheeting: 'roof sheets', galvanize: 'roof sheets', roofing: 'roof', truss: 'rafters purlin', trusses: 'rafters purlin',
+  block: 'blocks', blockwork: 'blocks', blocking: 'blocks', wall: 'blocks walls', walls: 'blocks walls', bricks: 'blocks',
+  plaster: 'render', plastering: 'render', rendering: 'render', roughcasting: 'roughcast', stucco: 'render',
+  footing: 'foundation footings', footings: 'foundation', foundation: 'footing', base: 'footing', pad: 'footing',
+  dig: 'excavation trench', digging: 'excavation', trench: 'excavation', fill: 'marl backfill', backfilling: 'backfill',
+  pour: 'concrete pour', pouring: 'concrete pour', cast: 'concrete pour', casting: 'concrete pour', mix: 'mixes', mixing: 'mixes',
+  strength: 'psi mpa gain', strong: 'strength gain', cure: 'curing', wet: 'curing water', water: 'curing water', watering: 'curing',
+  wire: 'electrical cable', cable: 'wire', wiring: 'wire', breaker: 'wire breaker', ac: 'wire breaker 30', heater: 'wire breaker 30', socket: 'outlet conduit', outlet: 'conduit',
+  pipe: 'pipes plumbing', pipes: 'plumbing', toilet: 'wc pipes', drain: 'falls pipes', sewer: 'pipes falls', tank: 'water tank gallons',
+  crack: 'cracks', cracking: 'cracks', cracked: 'cracks', cracks: 'crack',
+  window: 'windows glass', windows: 'glass louvre', door: 'doors', glass: 'glass', louver: 'louvre', jalousie: 'louvre',
+  load: 'loads', loading: 'loads', weight: 'weights density', weigh: 'weights', heavy: 'weights',
+  days: 'striking gain curing', day: 'striking gain', week: 'striking', weeks: 'striking', time: 'striking gain', soon: 'striking gain', early: 'striking gain',
+  slope: 'pitch falls batter', angle: 'pitch', fall: 'falls', gradient: 'falls',
+  stair: 'stairs', steps: 'stairs riser', step: 'stairs riser', ceiling: 'ceilings', gutter: 'gutters', downpipe: 'gutters', fence: 'fencing', paving: 'paving pavers'
+};
 const strip = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
 let SIDX = null;
 function searchIndex() {
@@ -6101,26 +6130,30 @@ function searchIndex() {
   for (const p of PATTERNS) out.push({ kind: 'Site guide · Cracks', title: p[5] + ' — ' + p[2].toLowerCase(), keys: 'crack cracks cracking ' + p[1], body: strip(p[6] + ' ' + p[7]), href: '#/guide/crack' });
   SIDX = out; return out;
 }
+const stem = (w) => w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w;
 function hubSearch(q) {
-  const ws = words(q).filter((w) => !STOP.has(w)); if (!ws.length) return [];
-  const stem = (w) => w.replace(/(ies)$/, 'y').replace(/(es|s)$/, '');
-  const has = (text, w) => { const t = text.toLowerCase(); return t.includes(w) || (w.length > 3 && t.includes(stem(w))); };
+  const ws = Array.from(new Set(words(q).filter((w) => !STOP.has(w) && !/^\d+$/.test(w)))); if (!ws.length) return [];
   const items = hubTools().map(([href, icon, title, sub, keys, g]) => ({ kind: g, title, keys, body: sub, href, icon })).concat(searchIndex());
+  const low = items.map((it) => ({ t: it.title.toLowerCase(), k: it.keys.toLowerCase(), b: it.body.toLowerCase() }));
+  const inIt = (L, w) => L.t.includes(w) || L.k.includes(w) || L.b.includes(w);
+  // each word of the question, with its site synonyms; rarer words count for more
+  const terms = ws.map((w) => { const alts = [w].concat(stem(w) !== w ? [stem(w)] : [], (SYN[w] || SYN[stem(w)] || '').split(' ').filter(Boolean)); const df = low.filter((L) => alts.some((a) => inIt(L, a))).length; return { w, alts, idf: Math.log((items.length + 1) / (df + 1)) + 0.3 }; }).filter((t) => t.idf > 0.35 || ws.length === 1);
+  if (!terms.length) return [];
   const scored = [];
-  for (const it of items) {
-    let sc = 0, hit = 0;
-    for (const w of ws) {
+  items.forEach((it, n) => {
+    const L = low[n]; let sc = 0, hit = 0;
+    for (const T of terms) {
       let s = 0;
-      if (has(it.title, w)) s += 6; if (has(it.keys, w)) s += 4; if (has(it.body, w)) s += 1;
-      if (s) hit++; sc += s;
+      T.alts.forEach((a, ai) => { const f = ai === 0 ? 1 : 0.7; if (L.t.includes(a)) s = Math.max(s, 6 * f); else if (L.k.includes(a)) s = Math.max(s, 4 * f); else if (L.b.includes(a)) s = Math.max(s, 1.5 * f); });
+      if (s) { hit++; sc += s * T.idf; }
     }
-    if (!hit) continue;
-    if (has(it.title + ' ' + it.keys, q.toLowerCase().trim())) sc += 8;
-    sc *= hit / ws.length; if (/^(Calculators|Conversions|Materials)$/.test(it.kind)) sc *= 1.15;
-    scored.push({ it, sc, all: hit === ws.length });
-  }
-  scored.sort((a, b) => (b.all - a.all) || (b.sc - a.sc));
-  const best = scored.filter((x) => x.all); return (best.length ? best : scored).slice(0, 25).map((x) => x.it);
+    if (!hit) return;
+    sc *= 0.5 + 0.5 * hit / terms.length; if (/^(Calculators|Conversions|Materials)$/.test(it.kind)) sc *= 1.1;
+    scored.push({ it, sc });
+  });
+  scored.sort((a, b) => b.sc - a.sc);
+  const top = scored[0] ? scored[0].sc : 0;
+  return scored.filter((x) => x.sc >= top * 0.12).slice(0, 20).map((x) => x.it);
 }
 function snippet(body, q) {
   const ws = words(q).filter((w) => !STOP.has(w)), low = body.toLowerCase();
@@ -6142,7 +6175,9 @@ function viewSearch(raw) {
   let h = '<h1>Search</h1>' + searchBox(q);
   if (ans) h += '<div class="card hans"><div class="muted">' + esc(ans.title) + '</div>' + ans.lines.map((l, i) => '<div class="' + (i ? 'hal' : 'ha1') + '">' + esc(l) + '</div>').join('') + '<a class="btn light sm" href="' + ans.href + '" style="margin-top:8px">Open the ' + (ans.href.includes('units') ? 'unit converter' : 'calculator') + '</a></div>';
   if (q) {
-    h += res.length ? '<div class="card hres">' + res.map((r) => '<a class="hr" href="' + r.href + '"><span class="muted">' + esc(r.kind) + '</span><b>' + esc(r.title) + '</b><span>' + snippet(r.body, q) + '</span></a>').join('') + '</div>' : (ans ? '' : '<div class="card"><p>Nothing in GIRDER matches <b>' + esc(q) + '</b>. Try other words, or search the web below.</p></div>');
+    const r0 = res[0] && res[0].href.startsWith('#/ref/') ? REF.find((r) => '#/ref/' + r[0] === res[0].href) : null;
+    if (r0) h += '<div class="card hbest"><div class="muted">Best match · ' + esc(r0[1]) + '</div><h2>' + esc(r0[2]) + '</h2><div class="refbody">' + r0[4] + '</div><p class="muted" style="margin:8px 0 0">Rules of thumb for site use. The drawings, specification and engineer govern on a real job.</p></div>';
+    h += res.length > (r0 ? 1 : 0) ? '<div class="card hres">' + (r0 ? '<div class="muted" style="padding:10px 16px 0">More results</div>' : '') + res.slice(r0 ? 1 : 0).map((r) => '<a class="hr" href="' + r.href + '"><span class="muted">' + esc(r.kind) + '</span><b>' + esc(r.title) + '</b><span>' + snippet(r.body, q) + '</span></a>').join('') + '</div>' : (ans || r0 ? '' : '<div class="card"><p>Nothing in GIRDER matches <b>' + esc(q) + '</b>. Try other words, or search the web below.</p></div>');
     if (!ans) h += webLinks(q);
   } else h += '<div class="card"><p>Search the calculators, the reference library and the site guide. You can also type a conversion (<b>3000 psi to MPa</b>, <b>5 ft 6 in to mm</b>, <b>20 yd3 to m3</b>) or a sum (<b>12 x 3.5 x 0.15</b>).</p></div>';
   shell('search', h);

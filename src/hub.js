@@ -112,7 +112,29 @@ function conv(cat, v, from, to) {
 
 // ---- search across tools, reference, site guide
 const words = (s) => s.toLowerCase().replace(/[^a-z0-9#°/.:\s-]/g, ' ').split(/\s+/).filter((w) => w.length > 1 || /\d/.test(w));
-const STOP = new Set(['the', 'and', 'for', 'how', 'what', 'is', 'of', 'to', 'in', 'a', 'do', 'does', 'much', 'many', 'i', 'my', 'on', 'with', 'are', 'can', 'need', 'should', 'when', 'why', 'which', 'it', 'be', 'per', 'an', 'or', 'from', 'about']);
+const STOP = new Set(['the', 'and', 'for', 'how', 'what', 'is', 'of', 'to', 'in', 'a', 'do', 'does', 'much', 'many', 'i', 'my', 'on', 'with', 'are', 'can', 'could', 'would', 'need', 'should', 'when', 'why', 'which', 'it', 'its', 'be', 'per', 'an', 'or', 'from', 'about', 'we', 'you', 'your', 'our', 'me', 'there', 'this', 'that', 'these', 'those', 'will', 'shall', 'must', 'at', 'after', 'before', 'under', 'over', 'into', 'up', 'out', 'off', 'get', 'got', 'put', 'use', 'used', 'using', 'go', 'take', 'make', 'have', 'has', 'is it', 'ok', 'okay', 'safe', 'way', 'best', 'right', 'good', 'any', 'some', 'if', 'than', 'then', 'by', 'as', 'was', 'were', 'been', 'am', 'yes', 'no', 'not', 'too', 'very', 'long', 'enough', 'need', 'doing', 'done', 'tell', 'know', 'there', 'please']);
+// site words people use for the same thing, so a question finds the topic
+const SYN = {
+  shoring: 'props falsework striking', shore: 'props striking', shores: 'props striking', prop: 'props', propping: 'props striking', backprop: 'props', backpropping: 'props',
+  remove: 'striking strip', removing: 'striking strip', strip: 'striking', stripping: 'striking', strike: 'striking', down: 'striking', dismantle: 'striking', release: 'striking',
+  shuttering: 'formwork', forms: 'formwork', form: 'formwork', boxing: 'formwork', scaffold: 'falsework props',
+  rebar: 'steel bars reinforcement', steel: 'rebar reinforcement', bars: 'rebar', bar: 'rebar', iron: 'rebar steel', reinforcement: 'rebar steel',
+  zinc: 'roof sheets', sheeting: 'roof sheets', galvanize: 'roof sheets', roofing: 'roof', truss: 'rafters purlin', trusses: 'rafters purlin',
+  block: 'blocks', blockwork: 'blocks', blocking: 'blocks', wall: 'blocks walls', walls: 'blocks walls', bricks: 'blocks',
+  plaster: 'render', plastering: 'render', rendering: 'render', roughcasting: 'roughcast', stucco: 'render',
+  footing: 'foundation footings', footings: 'foundation', foundation: 'footing', base: 'footing', pad: 'footing',
+  dig: 'excavation trench', digging: 'excavation', trench: 'excavation', fill: 'marl backfill', backfilling: 'backfill',
+  pour: 'concrete pour', pouring: 'concrete pour', cast: 'concrete pour', casting: 'concrete pour', mix: 'mixes', mixing: 'mixes',
+  strength: 'psi mpa gain', strong: 'strength gain', cure: 'curing', wet: 'curing water', water: 'curing water', watering: 'curing',
+  wire: 'electrical cable', cable: 'wire', wiring: 'wire', breaker: 'wire breaker', ac: 'wire breaker 30', heater: 'wire breaker 30', socket: 'outlet conduit', outlet: 'conduit',
+  pipe: 'pipes plumbing', pipes: 'plumbing', toilet: 'wc pipes', drain: 'falls pipes', sewer: 'pipes falls', tank: 'water tank gallons',
+  crack: 'cracks', cracking: 'cracks', cracked: 'cracks', cracks: 'crack',
+  window: 'windows glass', windows: 'glass louvre', door: 'doors', glass: 'glass', louver: 'louvre', jalousie: 'louvre',
+  load: 'loads', loading: 'loads', weight: 'weights density', weigh: 'weights', heavy: 'weights',
+  days: 'striking gain curing', day: 'striking gain', week: 'striking', weeks: 'striking', time: 'striking gain', soon: 'striking gain', early: 'striking gain',
+  slope: 'pitch falls batter', angle: 'pitch', fall: 'falls', gradient: 'falls',
+  stair: 'stairs', steps: 'stairs riser', step: 'stairs riser', ceiling: 'ceilings', gutter: 'gutters', downpipe: 'gutters', fence: 'fencing', paving: 'paving pavers'
+};
 const strip = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
 let SIDX = null;
 function searchIndex() {
@@ -124,26 +146,30 @@ function searchIndex() {
   for (const p of PATTERNS) out.push({ kind: 'Site guide · Cracks', title: p[5] + ' — ' + p[2].toLowerCase(), keys: 'crack cracks cracking ' + p[1], body: strip(p[6] + ' ' + p[7]), href: '#/guide/crack' });
   SIDX = out; return out;
 }
+const stem = (w) => w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w;
 function hubSearch(q) {
-  const ws = words(q).filter((w) => !STOP.has(w)); if (!ws.length) return [];
-  const stem = (w) => w.replace(/(ies)$/, 'y').replace(/(es|s)$/, '');
-  const has = (text, w) => { const t = text.toLowerCase(); return t.includes(w) || (w.length > 3 && t.includes(stem(w))); };
+  const ws = Array.from(new Set(words(q).filter((w) => !STOP.has(w) && !/^\d+$/.test(w)))); if (!ws.length) return [];
   const items = hubTools().map(([href, icon, title, sub, keys, g]) => ({ kind: g, title, keys, body: sub, href, icon })).concat(searchIndex());
+  const low = items.map((it) => ({ t: it.title.toLowerCase(), k: it.keys.toLowerCase(), b: it.body.toLowerCase() }));
+  const inIt = (L, w) => L.t.includes(w) || L.k.includes(w) || L.b.includes(w);
+  // each word of the question, with its site synonyms; rarer words count for more
+  const terms = ws.map((w) => { const alts = [w].concat(stem(w) !== w ? [stem(w)] : [], (SYN[w] || SYN[stem(w)] || '').split(' ').filter(Boolean)); const df = low.filter((L) => alts.some((a) => inIt(L, a))).length; return { w, alts, idf: Math.log((items.length + 1) / (df + 1)) + 0.3 }; }).filter((t) => t.idf > 0.35 || ws.length === 1);
+  if (!terms.length) return [];
   const scored = [];
-  for (const it of items) {
-    let sc = 0, hit = 0;
-    for (const w of ws) {
+  items.forEach((it, n) => {
+    const L = low[n]; let sc = 0, hit = 0;
+    for (const T of terms) {
       let s = 0;
-      if (has(it.title, w)) s += 6; if (has(it.keys, w)) s += 4; if (has(it.body, w)) s += 1;
-      if (s) hit++; sc += s;
+      T.alts.forEach((a, ai) => { const f = ai === 0 ? 1 : 0.7; if (L.t.includes(a)) s = Math.max(s, 6 * f); else if (L.k.includes(a)) s = Math.max(s, 4 * f); else if (L.b.includes(a)) s = Math.max(s, 1.5 * f); });
+      if (s) { hit++; sc += s * T.idf; }
     }
-    if (!hit) continue;
-    if (has(it.title + ' ' + it.keys, q.toLowerCase().trim())) sc += 8;
-    sc *= hit / ws.length; if (/^(Calculators|Conversions|Materials)$/.test(it.kind)) sc *= 1.15;
-    scored.push({ it, sc, all: hit === ws.length });
-  }
-  scored.sort((a, b) => (b.all - a.all) || (b.sc - a.sc));
-  const best = scored.filter((x) => x.all); return (best.length ? best : scored).slice(0, 25).map((x) => x.it);
+    if (!hit) return;
+    sc *= 0.5 + 0.5 * hit / terms.length; if (/^(Calculators|Conversions|Materials)$/.test(it.kind)) sc *= 1.1;
+    scored.push({ it, sc });
+  });
+  scored.sort((a, b) => b.sc - a.sc);
+  const top = scored[0] ? scored[0].sc : 0;
+  return scored.filter((x) => x.sc >= top * 0.12).slice(0, 20).map((x) => x.it);
 }
 function snippet(body, q) {
   const ws = words(q).filter((w) => !STOP.has(w)), low = body.toLowerCase();
@@ -165,7 +191,9 @@ function viewSearch(raw) {
   let h = '<h1>Search</h1>' + searchBox(q);
   if (ans) h += '<div class="card hans"><div class="muted">' + esc(ans.title) + '</div>' + ans.lines.map((l, i) => '<div class="' + (i ? 'hal' : 'ha1') + '">' + esc(l) + '</div>').join('') + '<a class="btn light sm" href="' + ans.href + '" style="margin-top:8px">Open the ' + (ans.href.includes('units') ? 'unit converter' : 'calculator') + '</a></div>';
   if (q) {
-    h += res.length ? '<div class="card hres">' + res.map((r) => '<a class="hr" href="' + r.href + '"><span class="muted">' + esc(r.kind) + '</span><b>' + esc(r.title) + '</b><span>' + snippet(r.body, q) + '</span></a>').join('') + '</div>' : (ans ? '' : '<div class="card"><p>Nothing in GIRDER matches <b>' + esc(q) + '</b>. Try other words, or search the web below.</p></div>');
+    const r0 = res[0] && res[0].href.startsWith('#/ref/') ? REF.find((r) => '#/ref/' + r[0] === res[0].href) : null;
+    if (r0) h += '<div class="card hbest"><div class="muted">Best match · ' + esc(r0[1]) + '</div><h2>' + esc(r0[2]) + '</h2><div class="refbody">' + r0[4] + '</div><p class="muted" style="margin:8px 0 0">Rules of thumb for site use. The drawings, specification and engineer govern on a real job.</p></div>';
+    h += res.length > (r0 ? 1 : 0) ? '<div class="card hres">' + (r0 ? '<div class="muted" style="padding:10px 16px 0">More results</div>' : '') + res.slice(r0 ? 1 : 0).map((r) => '<a class="hr" href="' + r.href + '"><span class="muted">' + esc(r.kind) + '</span><b>' + esc(r.title) + '</b><span>' + snippet(r.body, q) + '</span></a>').join('') + '</div>' : (ans || r0 ? '' : '<div class="card"><p>Nothing in GIRDER matches <b>' + esc(q) + '</b>. Try other words, or search the web below.</p></div>');
     if (!ans) h += webLinks(q);
   } else h += '<div class="card"><p>Search the calculators, the reference library and the site guide. You can also type a conversion (<b>3000 psi to MPa</b>, <b>5 ft 6 in to mm</b>, <b>20 yd3 to m3</b>) or a sum (<b>12 x 3.5 x 0.15</b>).</p></div>';
   shell('search', h);
