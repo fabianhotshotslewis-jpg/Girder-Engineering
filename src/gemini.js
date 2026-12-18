@@ -13,9 +13,12 @@ async function gemModel(force) {
   const ms = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace('models/', ''));
   const ok = (n) => /flash/.test(n) && !/lite|tts|image|audio|live|embed|preview|exp|thinking|robot|vision/.test(n);
   const ver = (n) => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? +m[1] : 0; };
-  const pick = ms.filter(ok).sort((a, b) => ver(b) - ver(a) || a.length - b.length)[0] || ms.find((n) => /flash/.test(n)) || ms[0];
+  // newest flash first, then older flash, then flash-lite: newer models often have no free allowance
+  const order = ms.filter(ok).sort((a, b) => ver(b) - ver(a) || a.length - b.length)
+    .concat(ms.filter((n) => /flash/.test(n) && /lite/.test(n) && !/tts|image|audio|live/.test(n)).sort((a, b) => ver(b) - ver(a)));
+  const pick = order[0] || ms.find((n) => /flash/.test(n)) || ms[0];
   if (!pick) throw new Error('No Gemini model is available to this key');
-  gemSet({ model: pick }); return pick;
+  gemSet({ model: pick, cands: order.length ? order : [pick], noFree: [] }); return pick;
 }
 const GEM_SYS = 'You are GIRDER\'s construction assistant for a project manager on government school repair and construction projects in Jamaica. ' +
   'Answer in plain, practical language for site use: lead with the direct answer, then the key conditions or numbers, in short paragraphs or a short list. Give metric with imperial in brackets where useful. ' +
@@ -30,7 +33,7 @@ async function gemContext(q) {
   return { text: parts.join('\n\n---\n\n'), refs: res };
 }
 async function gemAsk(history, ctx) {
-  const c = gemCfg(), model = await gemModel();
+  const c = gemCfg(); let model = await gemModel();
   const contents = history.map((m, i) => ({ role: m.role, parts: [{ text: i === 0 && ctx ? 'Reference material:\n\n' + ctx + '\n\n=====\nQuestion: ' + m.text : m.text }] }));
   const call = async (web) => {
     const body = { systemInstruction: { parts: [{ text: GEM_SYS }] }, contents, generationConfig: { temperature: 0.3, maxOutputTokens: 1200 } };
@@ -43,12 +46,26 @@ async function gemAsk(history, ctx) {
     if (!text) throw new Error(cand.finishReason === 'SAFETY' ? 'Gemini would not answer that' : 'Gemini gave no answer — try asking another way');
     return { text, web: web2 };
   };
-  try { return await call(c.web); }
-  catch (e) {
-    if (e.status === 404) { gemSet({ model: '' }); await gemModel(true); return call(c.web); } // model retired: pick again
-    if (c.web && e.status === 400) return call(false); // model without search: answer without it
-    throw e;
+  const tryModel = async () => {
+    try { return await call(c.web); }
+    catch (e) {
+      if (c.web && e.status === 400) return call(false); // model without search: answer without it
+      if (c.web && e.status === 429 && /search|grounding/i.test(e.message)) return call(false); // search allowance used: answer without it
+      throw e;
+    }
+  };
+  // if this model has no free allowance (429) or is retired (404), move on to the next one the key can use
+  for (let i = 0; i < 6; i++) {
+    try { const a = await tryModel(); if (gemCfg().model !== model) gemSet({ model }); return a; }
+    catch (e) {
+      if (e.status !== 429 && e.status !== 404) throw e;
+      const cf = gemCfg(), bad = (cf.noFree || []).concat(model), next = (cf.cands || []).find((m) => !bad.includes(m));
+      gemSet({ noFree: bad });
+      if (!next) { e.message = 'Google says: ' + e.message; throw e; }
+      model = next; gemSet({ model: next });
+    }
   }
+  throw new Error('No Gemini model would answer');
 }
 function gemMd(t) { // small markdown → html
   const lines = esc(t).split('\n'); let h = '', list = '';
@@ -89,8 +106,8 @@ function gemAnswerInto(sel, q, auto) {
         '<p class="muted" style="font-size:12px;margin:8px 0 0">Written by AI from GIRDER\'s library, your documents' + (gemCfg().web ? ' and the web' : '') + '. It can be wrong — check anything important against the drawings, specification and engineer.</p>');
     } catch (e) {
       hist.length = hist[hist.length - 1].role === 'user' && hist.length > 1 ? hist.length - 1 : hist.length;
-      const msg = /quota|429|exhausted/i.test(e.message) ? 'The free Gemini allowance for now is used up. Try again in a minute, or tomorrow.' : !navigator.onLine ? 'Gemini needs an internet connection.' : e.message;
-      paint('<p style="color:#B91C1C">' + esc(msg) + '</p>' + (hist.length === 1 ? '<button class="btn light sm" id="gemretry">Try again</button>' : ''), false);
+      const msg = !navigator.onLine ? 'Gemini needs an internet connection.' : /quota|429|exhausted|rate/i.test(e.message) ? 'Google refused the request because of a usage limit. If it says "limit: 0", none of the models on this key has a free allowance (check the key\'s project in Google AI Studio). Otherwise wait a minute and try again.\n\n' + e.message.slice(0, 400) : e.message;
+      paint('<p style="color:#B91C1C;white-space:pre-wrap">' + esc(msg) + '</p>' + (hist.length === 1 ? '<button class="btn light sm" id="gemretry">Try again</button>' : ''), false);
       const rb = $('#gemretry'); if (rb) rb.onclick = run;
     }
   };
@@ -113,7 +130,7 @@ function bindGemSettings() {
     const key = $('#gkey').value.trim(); gemSet({ key, model: '', auto: $('#gauto').checked, web: $('#gweb').checked });
     if (!key) { $('#gstat').textContent = 'No key saved.'; return; }
     $('#gstat').textContent = 'Testing…';
-    try { const m = await gemModel(true); $('#gstat').textContent = '✔ Working — using ' + m; toast('Gemini is set up'); }
+    try { await gemModel(true); $('#gstat').textContent = 'Key accepted — checking which model answers…'; await gemAsk([{ role: 'user', text: 'Reply with the single word OK.' }], ''); $('#gstat').textContent = '✔ Working — using ' + gemCfg().model; toast('Gemini is set up'); }
     catch (e) { $('#gstat').textContent = '✘ ' + (navigator.onLine ? e.message : 'No internet connection'); }
   };
   $('#gauto').onchange = () => gemSet({ auto: $('#gauto').checked });
