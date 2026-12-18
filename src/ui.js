@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.2.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -636,6 +636,7 @@ function render() {
   if (r[0] === 'ref') return viewRef(r[1], r[2]);
   if (r[0] === 'm') return viewMCalc(r[1]);
   if (r[0] === 'log') return viewLog();
+  if (r[0] === 'library') return viewLibrary(r[1], r[2]);
   if (r[0] === 'projects') return viewHome();
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
@@ -1190,7 +1191,10 @@ const MANUAL = `
 <p><b>Concrete stairs</b> works out the number and height of risers, the treads and the total going from the floor-to-floor height, checks them against the usual code limits, and gives the concrete, steel and formwork. <b>Gutters, downpipes and rainwater tank</b> sizes the gutters and downpipes for the roof area and rainfall, and, if you ask, the tank for a number of people and dry days. <b>Doors and windows</b> takes one line per opening type (for example <i>D1 0.9 x 2.1 x 6 door</i> or <i>W1 1.2 x 1.2 x 12 louvre</i>) and gives the opening area to take off walls, frames, glass, louvre blades, ironmongery and lintels.</p>
 <p><b>Measure log</b> (on Home under Calculators) keeps measurements taken on site, by school or site. Type sizes in metres, millimetres or feet and inches. Tick one or more and tap <b>Use in a calculator</b>: GIRDER fills in the sizes for you. Ticking several adds them together, for example the lengths of several walls, so only calculators that use a total length or area are offered. The log syncs between devices with everything else.</p>
 <p><b>Send to TALLYMARK</b> (on every materials calculator and materials estimate) sends the materials list to TALLYMARK to be priced. GIRDER shows a link code; in TALLYMARK click <b>From GIRDER</b> in the bill and type that code the first time. Each list arrives as its own section. This needs an internet connection.</p>
-<p><b>Look things up</b> holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
+<p><b>My library</b> (under Look things up) holds your own PDFs — school standards, specifications, contract conditions, code books you own. Tap <b>Add PDFs</b>; GIRDER reads the text once and keeps the files on that device. Search then shows <b>In your library</b> results with the document and page; tap one to open the page, and <b>Text of this page</b> shows the words you searched for highlighted. A scanned PDF has no text until you tap <b>Read with text recognition</b> (needs internet the first time). Files are kept per device, so add them on each device you use.</p>
+<p>When the device is online, Search also shows <b>From Wikipedia</b>: short summaries of matching articles, with a link to read more. They are general reference, not site rules.</p>
+<p><b>Site safety (OSHA)</b> and <b>Hurricane-resistant building (FEMA)</b> are plain-language guides drawn from US government publications (OSHA construction safety rules, and FEMA's hurricane building guides), each with a link to the original.</p>
+<p><b>Look things up</b> also holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
 <p><b>Engineering tools</b> (projects and code calculations, quick design, drawing check, code library) are hidden. Turn them on in Settings → Engineering tools; the sections below on those tools apply once they are shown.</p>
 </div></details>
 <details class="info"><summary>Checking a structural drawing (PDF)</summary><div>

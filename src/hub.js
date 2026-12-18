@@ -15,6 +15,7 @@ function hubTools() {
     ['#/calc/table', '⇅', 'Imperial ↔ metric tables', 'Fractions, common sizes and bars at a glance', 'imperial metric table fractions inches mm', 'Conversions']
   ];
   for (const [k, K] of Object.entries(M.KINDS)) T.push(['#/m/' + k, K.icon, K.label.split(' (')[0], 'Materials' + (K.label.includes('(') ? ': ' + K.label.split(' (')[1].replace(')', '') : ''), K.label + ' ' + K.group + ' materials quantity how much', 'Materials']);
+  T.push(['#/library', '🗂', 'My library', 'Your own PDFs, searchable', 'library my documents pdf standards specification ministry upload', 'Look things up']);
   T.push(['#/materials', '📋', 'Materials estimates', 'A full materials list for a whole job', 'materials estimate list job building takeoff', 'Materials']);
   T.push(['#/guide/crack', '🔍', 'Diagnose a crack', 'What a crack means and what to do', 'crack cracks cracking diagnose cause wall beam slab column', 'Site guide']);
   T.push(['#/guide/design', '📘', 'How things are designed', 'Beams, slabs, columns, footings in plain English', 'design how designed beam slab column footing wall roof explained', 'Site guide']);
@@ -40,7 +41,7 @@ function viewHub() {
   for (const g of HUB_GROUPS) {
     const list = T.filter((t) => t[5] === g); if (!list.length) continue;
     h += '<h2 class="hgroup">' + esc(g) + '</h2><div class="htiles">' + list.map(tileHtml).join('') + '</div>';
-    if (g === 'Materials') h += '<h2 class="hgroup">Look things up</h2><div class="htiles">' + REF_CATS.map((c, i) => tileHtml(['#/ref/cat/' + i, '📖', c, REF.filter((r) => r[1] === c).length + ' topics'])).join('') + '</div>';
+    if (g === 'Materials') h += '<h2 class="hgroup">Look things up</h2><div class="htiles">' + tileHtml(['#/library', '🗂', 'My library', libList().length ? libList().length + ' of your own documents' : 'Add your own PDFs to search']) + REF_CATS.map((c, i) => tileHtml(['#/ref/cat/' + i, /OSHA/.test(c) ? '⛑' : /FEMA/.test(c) ? '🌀' : '📖', c, REF.filter((r) => r[1] === c).length + ' topics'])).join('') + '</div>';
   }
   shell('home', h);
   bindSearchBox();
@@ -133,6 +134,7 @@ const SYN = {
   load: 'loads', loading: 'loads', weight: 'weights density', weigh: 'weights', heavy: 'weights',
   days: 'striking gain curing', day: 'striking gain', week: 'striking', weeks: 'striking', time: 'striking gain', soon: 'striking gain', early: 'striking gain',
   slope: 'pitch falls batter', angle: 'pitch', fall: 'falls', gradient: 'falls',
+  width: 'wide', wide: 'width', height: 'high', high: 'height', toilets: 'wc urinal', wc: 'toilet', urinal: 'toilet', students: 'pupils', pupils: 'students', children: 'pupils students', classroom: 'classrooms', minimum: 'min least', size: 'sizes', sizes: 'size',
   stair: 'stairs', steps: 'stairs riser', step: 'stairs riser', ceiling: 'ceilings', gutter: 'gutters', downpipe: 'gutters', fence: 'fencing', paving: 'paving pavers'
 };
 const strip = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -148,7 +150,7 @@ function searchIndex() {
 }
 const stem = (w) => w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w;
 function hubSearch(q) {
-  const ws = Array.from(new Set(words(q).filter((w) => !STOP.has(w) && !/^\d+$/.test(w)))); if (!ws.length) return [];
+  const ws = Array.from(new Set(words(q).filter((w) => !STOP.has(w) && !/^\d+(\.\d+)?[a-z]*$/.test(w)))); if (!ws.length) return [];
   const items = hubTools().map(([href, icon, title, sub, keys, g]) => ({ kind: g, title, keys, body: sub, href, icon })).concat(searchIndex());
   const low = items.map((it) => ({ t: it.title.toLowerCase(), k: it.keys.toLowerCase(), b: it.body.toLowerCase() }));
   const inIt = (L, w) => L.t.includes(w) || L.k.includes(w) || L.b.includes(w);
@@ -165,7 +167,7 @@ function hubSearch(q) {
     }
     if (!hit) return;
     sc *= 0.5 + 0.5 * hit / terms.length; if (/^(Calculators|Conversions|Materials)$/.test(it.kind)) sc *= 1.1;
-    scored.push({ it, sc });
+    scored.push({ it: Object.assign({}, it, { full: hit === terms.length }), sc });
   });
   scored.sort((a, b) => b.sc - a.sc);
   const top = scored[0] ? scored[0].sc : 0;
@@ -191,14 +193,16 @@ function viewSearch(raw) {
   let h = '<h1>Search</h1>' + searchBox(q);
   if (ans) h += '<div class="card hans"><div class="muted">' + esc(ans.title) + '</div>' + ans.lines.map((l, i) => '<div class="' + (i ? 'hal' : 'ha1') + '">' + esc(l) + '</div>').join('') + '<a class="btn light sm" href="' + ans.href + '" style="margin-top:8px">Open the ' + (ans.href.includes('units') ? 'unit converter' : 'calculator') + '</a></div>';
   if (q) {
-    const r0 = res[0] && res[0].href.startsWith('#/ref/') ? REF.find((r) => '#/ref/' + r[0] === res[0].href) : null;
+    const r0 = res[0] && res[0].full && res[0].href.startsWith('#/ref/') ? REF.find((r) => '#/ref/' + r[0] === res[0].href) : null;
     if (r0) h += '<div class="card hbest"><div class="muted">Best match · ' + esc(r0[1]) + '</div><h2>' + esc(r0[2]) + '</h2><div class="refbody">' + r0[4] + '</div><p class="muted" style="margin:8px 0 0">Rules of thumb for site use. The drawings, specification and engineer govern on a real job.</p></div>';
+    if (!ans) h += '<div id="hlib"></div>';
     h += res.length > (r0 ? 1 : 0) ? '<div class="card hres">' + (r0 ? '<div class="muted" style="padding:10px 16px 0">More results</div>' : '') + res.slice(r0 ? 1 : 0).map((r) => '<a class="hr" href="' + r.href + '"><span class="muted">' + esc(r.kind) + '</span><b>' + esc(r.title) + '</b><span>' + snippet(r.body, q) + '</span></a>').join('') + '</div>' : (ans || r0 ? '' : '<div class="card"><p>Nothing in GIRDER matches <b>' + esc(q) + '</b>. Try other words, or search the web below.</p></div>');
-    if (!ans) h += webLinks(q);
+    if (!ans) h += '<div id="hwiki"></div>' + webLinks(q);
   } else h += '<div class="card"><p>Search the calculators, the reference library and the site guide. You can also type a conversion (<b>3000 psi to MPa</b>, <b>5 ft 6 in to mm</b>, <b>20 yd3 to m3</b>) or a sum (<b>12 x 3.5 x 0.15</b>).</p></div>';
   shell('search', h);
   bindSearchBox();
   if (!q) $('#hsq').focus();
+  if (q && !ans) { libSearchInto('#hlib', q); wikiInto('#hwiki', q); }
 }
 
 // ---- reference library pages

@@ -241,6 +241,9 @@ table.drep tr.bad td{background:#FEE2E2}table.drep tr.warn td{background:#FEF3C7
 .lrow{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:9px 2px;border-bottom:1px solid #E2E8F0;cursor:pointer}
 .lrow input{width:20px;height:20px}
 .hbest{border-left:8px solid var(--ok)}.hbest h2{margin:4px 0 8px}
+.libdoc{padding:10px 0;border-bottom:1px solid #E2E8F0}.libdoc a{text-decoration:none;color:var(--navy);font-size:16px}
+.refsrc{margin-top:12px;padding-top:8px;border-top:1px solid #E2E8F0;font-size:12.5px;color:#475569}
+.hr[target] b::after{content:" ↗";font-weight:400;color:#64748B}
 
 </style>
 </head>
@@ -2529,7 +2532,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API; else 
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.2.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -3164,6 +3167,7 @@ function render() {
   if (r[0] === 'ref') return viewRef(r[1], r[2]);
   if (r[0] === 'm') return viewMCalc(r[1]);
   if (r[0] === 'log') return viewLog();
+  if (r[0] === 'library') return viewLibrary(r[1], r[2]);
   if (r[0] === 'projects') return viewHome();
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
@@ -3718,7 +3722,10 @@ const MANUAL = `
 <p><b>Concrete stairs</b> works out the number and height of risers, the treads and the total going from the floor-to-floor height, checks them against the usual code limits, and gives the concrete, steel and formwork. <b>Gutters, downpipes and rainwater tank</b> sizes the gutters and downpipes for the roof area and rainfall, and, if you ask, the tank for a number of people and dry days. <b>Doors and windows</b> takes one line per opening type (for example <i>D1 0.9 x 2.1 x 6 door</i> or <i>W1 1.2 x 1.2 x 12 louvre</i>) and gives the opening area to take off walls, frames, glass, louvre blades, ironmongery and lintels.</p>
 <p><b>Measure log</b> (on Home under Calculators) keeps measurements taken on site, by school or site. Type sizes in metres, millimetres or feet and inches. Tick one or more and tap <b>Use in a calculator</b>: GIRDER fills in the sizes for you. Ticking several adds them together, for example the lengths of several walls, so only calculators that use a total length or area are offered. The log syncs between devices with everything else.</p>
 <p><b>Send to TALLYMARK</b> (on every materials calculator and materials estimate) sends the materials list to TALLYMARK to be priced. GIRDER shows a link code; in TALLYMARK click <b>From GIRDER</b> in the bill and type that code the first time. Each list arrives as its own section. This needs an internet connection.</p>
-<p><b>Look things up</b> holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
+<p><b>My library</b> (under Look things up) holds your own PDFs — school standards, specifications, contract conditions, code books you own. Tap <b>Add PDFs</b>; GIRDER reads the text once and keeps the files on that device. Search then shows <b>In your library</b> results with the document and page; tap one to open the page, and <b>Text of this page</b> shows the words you searched for highlighted. A scanned PDF has no text until you tap <b>Read with text recognition</b> (needs internet the first time). Files are kept per device, so add them on each device you use.</p>
+<p>When the device is online, Search also shows <b>From Wikipedia</b>: short summaries of matching articles, with a link to read more. They are general reference, not site rules.</p>
+<p><b>Site safety (OSHA)</b> and <b>Hurricane-resistant building (FEMA)</b> are plain-language guides drawn from US government publications (OSHA construction safety rules, and FEMA's hurricane building guides), each with a link to the original.</p>
+<p><b>Look things up</b> also holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
 <p><b>Engineering tools</b> (projects and code calculations, quick design, drawing check, code library) are hidden. Turn them on in Settings → Engineering tools; the sections below on those tools apply once they are shown.</p>
 </div></details>
 <details class="info"><summary>Checking a structural drawing (PDF)</summary><div>
@@ -5875,7 +5882,7 @@ function viewDrawingReport(id) {
 // ---------------------------------------------------------------- CONSTRUCTION REFERENCE LIBRARY
 // [id, category, title, search words, body html]. Rules of thumb for site use; the drawings,
 // specification and engineer govern on a real job.
-const REF_CATS = ['Concrete', 'Steel and rebar', 'Blocks, mortar and render', 'Roofs and timber', 'Earthworks and drainage', 'Finishes', 'Electrical and plumbing', 'Doors, windows and glass', 'Weights and sizes', 'Contracts and site', 'Words and meanings'];
+const REF_CATS = ['Concrete', 'Steel and rebar', 'Blocks, mortar and render', 'Roofs and timber', 'Earthworks and drainage', 'Finishes', 'Electrical and plumbing', 'Doors, windows and glass', 'Weights and sizes', 'Contracts and site', 'Site safety (OSHA)', 'Hurricane-resistant building (FEMA)', 'Words and meanings'];
 const REF = [
   // ---- Concrete
   ['mixes', 'Concrete', 'Concrete mix ratios and what they are for', 'mix ratio 1:2:4 1:1.5:3 1:3:6 cement sand stone nominal mix grade strength blinding', '<table><tr><th>Mix (cement : sand : stone)</th><th>About</th><th>Use</th></tr><tr><td>1 : 1.5 : 3</td><td>25 MPa (3500 psi)</td><td>Columns, beams, suspended slabs, water tanks</td></tr><tr><td>1 : 2 : 4</td><td>20 MPa (3000 psi)</td><td>Footings, ground beams, floor slabs, lintels</td></tr><tr><td>1 : 3 : 6</td><td>10 MPa (1500 psi)</td><td>Blinding under footings, mass fill</td></tr></table><p>Strengths are typical for a well-made site mix with good materials and little water. Ready-mix is ordered by strength (for example 3000 psi), not by ratio. Use the <b>Concrete</b> calculator for bags of cement, sand and stone.</p>'],
@@ -5980,6 +5987,20 @@ const REF = [
   ['backfillwhen', 'Earthworks and drainage', 'When and how to backfill', 'backfill when backfilling foundation walls compact layers', '<p>Backfill against foundation walls after the concrete and core fill have gained strength (usually about 7 days) and, for walls that retain earth, after the ground slab or beams that brace them are in. Fill both sides evenly, in layers of 150 to 200 mm (6 to 8 in), watered and compacted. Keep heavy compactors back from new walls.</p>'],
   ['blockday', 'Blocks, mortar and render', 'How high to lay blockwork in a day', 'block wall how high per day courses lay blocks in a day lift', '<p>About <b>1.2 to 1.5 m (6 to 8 courses)</b> a day, then let the mortar set before going higher — more in one lift and the wall can squeeze out of line or fall in wind. Fill cores with steel in lifts as the wall goes up (or at most every 1.2 m), and leave the wall braced until the ring beam is cast.</p>'],
   ['addwater', 'Concrete', 'Adding water to concrete on site', 'add water concrete truck too dry too stiff retemper slump', '<p>Water should not be added to ready-mix on site without the supplier\'s and engineer\'s agreement. A bucket of water per cubic metre can cut the strength by several MPa. If the mix is too stiff to place, ask for a plasticiser or a wetter mix at the plant, and record any water added on the delivery ticket.</p>'],
+  ['o_trench', 'Site safety (OSHA)', 'Trench and excavation safety rules', 'trench excavation safety cave in shoring protective system sloping benching ladder spoil competent person 5 feet 1.5 m', '<ul><li>Any trench <b>1.5 m (5 ft) or deeper</b> needs a protective system — sloped or benched sides, a trench box, or shoring — unless it is in stable rock. Over 6 m (20 ft) deep the system must be designed by an engineer.</li><li>Sloping limits by soil: stable rock vertical; <b>Type A</b> (stiff clay) ¾ : 1; <b>Type B</b> (silt, medium soils, previously dug ground) 1 : 1; <b>Type C</b> (sand, gravel, wet or soft soil) 1½ : 1 (horizontal : vertical).</li><li>A ladder, ramp or stairway is needed in trenches <b>1.2 m (4 ft) or deeper</b>, within 7.6 m (25 ft) of anyone working.</li><li>Keep spoil and materials at least <b>600 mm (2 ft)</b> back from the edge.</li><li>A competent person inspects the trench every day before work and after rain or anything that could weaken it.</li><li>Nobody works under a raised load or a digging bucket; watch for water, buried services and nearby foundations.</li></ul><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.652" target="_blank" rel="noopener">OSHA 29 CFR 1926 Subpart P (1926.650–652)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['o_fall', 'Site safety (OSHA)', 'Fall protection', 'fall protection height edge guardrail harness holes openings 6 feet 1.8 m roof work', '<ul><li>Workers at an unprotected edge <b>1.8 m (6 ft) or more</b> above a lower level need guardrails, safety nets or a personal fall arrest system (harness and lanyard to a proper anchor).</li><li>Guardrails: top rail about <b>1.07 m (42 in)</b> high (±75 mm), a mid-rail about halfway, and toe-boards where things can fall on people below.</li><li>Holes in floors and roofs are covered with a cover that can take twice the load on it, fixed so it cannot move, and marked "HOLE" or "COVER".</li><li>Roof work: on low-slope roofs use guardrails, warning lines or a safety monitor; on steep roofs (over 4 : 12) use guardrails with toe-boards, nets or harnesses.</li></ul><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.501" target="_blank" rel="noopener">OSHA 29 CFR 1926 Subpart M (1926.500–503)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['o_scaffold', 'Site safety (OSHA)', 'Scaffold safety', 'scaffold safety guardrail planks base plates mud sill tie competent person inspection platform load', '<ul><li>Guardrails on scaffolds where the platform is more than <b>3 m (10 ft)</b> above the level below.</li><li>A scaffold must hold its own weight plus <b>four times</b> the load intended on it.</li><li>Platforms fully planked or decked, planks overlapping and secured, with no gaps over about 25 mm (1 in).</li><li>Stand frames on base plates and mud sills on firm ground — never on blocks, bricks or loose packing.</li><li>Tie or guy the scaffold to the building once it is taller than four times its narrowest base width.</li><li>A competent person inspects it before each shift and after anything that could damage it; give safe access (ladder or stairs), not climbing on the cross braces.</li></ul><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.451" target="_blank" rel="noopener">OSHA 29 CFR 1926 Subpart L (1926.451)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['o_ladder', 'Site safety (OSHA)', 'Ladder safety', 'ladder safety 4 to 1 angle extend 3 feet above landing secure', '<ul><li>Set a leaning ladder at <b>1 out for every 4 up</b> (about 75°).</li><li>Extend the ladder at least <b>0.9 m (3 ft)</b> above the landing it is used to reach, and tie it off.</li><li>Stand it on firm, level ground; keep three points of contact and face the ladder; carry tools in a belt or hoist them.</li><li>Do not use the top step of a stepladder, and take damaged ladders out of use.</li></ul><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.1053" target="_blank" rel="noopener">OSHA 29 CFR 1926 Subpart X (1926.1053)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['o_formwork', 'Site safety (OSHA)', 'Formwork and shoring safety', 'formwork shoring safety props inspection remove reshoring drawings design collapse', '<ul><li>Formwork and shoring must carry all the loads expected on them, including the wet concrete, people, equipment and impact.</li><li>Drawings of the formwork and shoring layout are kept on site.</li><li>Shoring is checked before it goes up, inspected <b>before, during and right after</b> the pour, and anything damaged is replaced or strengthened at once. Sills under props must be sound and able to carry the load.</li><li>Forms and props are not removed until the concrete is strong enough to carry its own weight and the loads on it — shown by cube or cylinder tests or by the method in the plans and specifications.</li><li>Reshoring is not removed until the concrete it supports is strong enough for everything on it.</li></ul><p>See also <b>When formwork and props (shoring) can come off</b>.</p><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.703" target="_blank" rel="noopener">OSHA 29 CFR 1926.703</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['o_rebar', 'Site safety (OSHA)', 'Protruding rebar and starter bars', 'rebar caps protruding bars impalement starter bars safety', '<p>Bars sticking up where someone could fall on them (starter bars, dowels, column bars) must be guarded so nobody can be impaled — proper rebar caps or troughs, or bend the bars over. Bars sticking out sideways at head height should be capped or flagged.</p><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.701" target="_blank" rel="noopener">OSHA 29 CFR 1926.701(b)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['o_masonry', 'Site safety (OSHA)', 'Block wall safety while building', 'masonry wall safety limited access zone bracing wind collapse block wall', '<ul><li>Set up a <b>limited access zone</b> beside a block wall being built, as wide as the wall is high plus 1.2 m (4 ft), on the side with no scaffold; only the masons working on it go in.</li><li>Walls over <b>2.4 m (8 ft)</b> high are braced against wind and collapse until the roof, slab or ring beam holds them.</li></ul><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.706" target="_blank" rel="noopener">OSHA 29 CFR 1926.706</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['o_power', 'Site safety (OSHA)', 'Electrical safety on site', 'site electrical safety gfci extension cords temporary power earth leakage', '<ul><li>Temporary site sockets are protected by ground-fault (earth-leakage) breakers — GFCI or RCD — or by a checked earthing programme.</li><li>Extension leads are heavy-duty, undamaged and kept out of water and away from traffic; no taped joints.</li><li>Keep ladders, scaffolds, cranes and steel well clear of overhead power lines (at least 3 m / 10 ft for ordinary lines).</li></ul><p class="refsrc">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.404" target="_blank" rel="noopener">OSHA 29 CFR 1926.404 and 1926.416</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['f_loadpath', 'Hurricane-resistant building (FEMA)', 'Continuous load path', 'load path hurricane uplift connections roof to wall to foundation straps anchors', '<p>Wind tries to lift the roof and push the walls over. Every piece has to be tied to the next, all the way down: roof covering → purlins → rafters or trusses → wall plate or bond beam → walls → foundation. A building is only as strong as its weakest connection; after hurricanes the failures seen most are connections, not members — sheets off purlins, purlins off rafters, and rafters off the wall plate.</p><ul><li>Strap or bolt every rafter or truss to the wall plate or into the ring beam.</li><li>Anchor wall plates into the ring beam with cast-in bolts or straps.</li><li>Use proper metal connectors with the right number and size of nails or screws in every hole.</li></ul><p class="refsrc">Source: <a href="https://www.fema.gov/emergency-managers/risk-management/building-science/hurricanes" target="_blank" rel="noopener">FEMA P-499, Home Builder\'s Guide to Coastal Construction (Fact Sheets 4.1–4.3)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['f_roofshape', 'Hurricane-resistant building (FEMA)', 'Roof shape and slope in hurricanes', 'hip roof gable roof hurricane low slope pitch overhang roof shape', '<ul><li><b>Hip roofs</b> do better in hurricanes than gable roofs; the flat gable end catches the full force of the wind. Gable ends need bracing back into the roof.</li><li>Low-slope roofs (under about 3 : 12 for metal) see higher uplift at edges and corners; moderate slopes do better.</li><li>Large overhangs and canopies catch wind from below; keep them short or tie them down separately.</li><li>The edges, corners and ridge of any roof see the highest suction, so fixings are closer there.</li></ul><p class="refsrc">Source: <a href="https://www.fema.gov/emergency-managers/risk-management/building-science/hurricanes" target="_blank" rel="noopener">FEMA P-499 and FEMA P-2181 (Fact Sheet 3.3)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['f_metalroof', 'Hurricane-resistant building (FEMA)', 'Fixing metal roof sheets for hurricanes', 'metal roof sheets zinc hurricane screws fixings purlins edge zone corner fastening', '<ul><li>Use screws (not nails) with sealing washers, into every purlin, at the spacing the manufacturer or engineer gives for high wind.</li><li>Put fixings <b>closer at the edges, corners, ridge and eaves</b> — about the outer 1.2 m (4 ft) — where suction is highest.</li><li>Fix the purlins to the rafters or trusses properly (straps or screws, not one nail); purlin-to-rafter connections failed widely in recent Caribbean hurricanes.</li><li>Use 24 or 26 gauge sheet; thin sheet tears around the screws.</li><li>Ridge caps, flashings and gutters are fixed as firmly as the sheets — they are where peeling often starts.</li></ul><p class="refsrc">Source: <a href="https://www.fema.gov/sites/default/files/2020-07/mat-report_hurricane-irma-maria-puerto-rico_2.pdf" target="_blank" rel="noopener">FEMA P-499 Fact Sheet 7.6 and FEMA P-2020 (Hurricanes Irma and Maria in Puerto Rico)</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['f_openings', 'Hurricane-resistant building (FEMA)', 'Protecting windows and doors', 'shutters openings windows doors hurricane debris impact protection pressure', '<p>When a window or door breaks, wind rushes inside and pushes up on the roof from below — often the start of the roof coming off. Protect every opening:</p><ul><li>Rated shutters or impact-rated windows and doors; or pre-cut plywood panels with the fixings already set in the walls.</li><li>Doors with strong frames anchored into the wall, three hinges and a deadbolt; double doors bolted top and bottom.</li><li>Louvres and vents let in wind-driven rain; plan for shutters over them.</li></ul><p class="refsrc">Source: <a href="https://www.fema.gov/emergency-managers/risk-management/building-science/hurricanes" target="_blank" rel="noopener">FEMA P-499 Fact Sheet 6.2</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['f_masonry', 'Hurricane-resistant building (FEMA)', 'Reinforced concrete and block buildings in hurricanes', 'masonry block building hurricane reinforced cores bond beam ring beam tie columns caribbean', '<p>Reinforced concrete and block buildings stood up well in Caribbean hurricanes when the walls were properly reinforced; the weak points were roofs, openings and connections.</p><ul><li>Vertical bars in grouted cores at corners, wall ends, beside openings and at regular spacing, tied into the footing and the ring beam.</li><li>A continuous reinforced ring (bond) beam on top of the walls, with the roof anchored into it.</li><li>Lintels bearing well into the walls; gable walls braced or tied to the roof.</li><li>Concrete roof slabs need well-detailed parapets and drains so water cannot pond.</li></ul><p class="refsrc">Source: <a href="https://www.fema.gov/sites/default/files/2020-07/mat-report_hurricane-irma-maria-puerto-rico_2.pdf" target="_blank" rel="noopener">FEMA P-2020 and FEMA P-499 Fact Sheet 4.2</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
+  ['f_critical', 'Hurricane-resistant building (FEMA)', 'Schools and public buildings after a hurricane', 'school public facility shelter hurricane repair mitigation critical building resilience', '<p>Schools are often used as shelters, so repairs are a chance to make them stronger, not just put them back as they were:</p><ul><li>Fix roofs back with high-wind fixings and continuous straps, not like-for-like nails.</li><li>Protect openings with shutters, and keep a room with no windows as a refuge.</li><li>Keep roof drains, gutters and outlets clear and large enough; ponding on flat roofs adds load and leaks.</li><li>Raise electrical panels and equipment above flood level; secure rooftop units, water tanks and solar panels.</li></ul><p class="refsrc">Source: <a href="https://www.fema.gov/emergency-managers/risk-management/building-science/hurricanes" target="_blank" rel="noopener">FEMA P-2181, Hurricane and Flood Mitigation Handbook for Public Facilities</a> (US government, free to use). Written here in plain language; the published document governs.</p>'],
 ];
 
 // ---------------------------------------------------------------- HOME, SEARCH AND LOOK-UP
@@ -5999,6 +6020,7 @@ function hubTools() {
     ['#/calc/table', '⇅', 'Imperial ↔ metric tables', 'Fractions, common sizes and bars at a glance', 'imperial metric table fractions inches mm', 'Conversions']
   ];
   for (const [k, K] of Object.entries(M.KINDS)) T.push(['#/m/' + k, K.icon, K.label.split(' (')[0], 'Materials' + (K.label.includes('(') ? ': ' + K.label.split(' (')[1].replace(')', '') : ''), K.label + ' ' + K.group + ' materials quantity how much', 'Materials']);
+  T.push(['#/library', '🗂', 'My library', 'Your own PDFs, searchable', 'library my documents pdf standards specification ministry upload', 'Look things up']);
   T.push(['#/materials', '📋', 'Materials estimates', 'A full materials list for a whole job', 'materials estimate list job building takeoff', 'Materials']);
   T.push(['#/guide/crack', '🔍', 'Diagnose a crack', 'What a crack means and what to do', 'crack cracks cracking diagnose cause wall beam slab column', 'Site guide']);
   T.push(['#/guide/design', '📘', 'How things are designed', 'Beams, slabs, columns, footings in plain English', 'design how designed beam slab column footing wall roof explained', 'Site guide']);
@@ -6024,7 +6046,7 @@ function viewHub() {
   for (const g of HUB_GROUPS) {
     const list = T.filter((t) => t[5] === g); if (!list.length) continue;
     h += '<h2 class="hgroup">' + esc(g) + '</h2><div class="htiles">' + list.map(tileHtml).join('') + '</div>';
-    if (g === 'Materials') h += '<h2 class="hgroup">Look things up</h2><div class="htiles">' + REF_CATS.map((c, i) => tileHtml(['#/ref/cat/' + i, '📖', c, REF.filter((r) => r[1] === c).length + ' topics'])).join('') + '</div>';
+    if (g === 'Materials') h += '<h2 class="hgroup">Look things up</h2><div class="htiles">' + tileHtml(['#/library', '🗂', 'My library', libList().length ? libList().length + ' of your own documents' : 'Add your own PDFs to search']) + REF_CATS.map((c, i) => tileHtml(['#/ref/cat/' + i, /OSHA/.test(c) ? '⛑' : /FEMA/.test(c) ? '🌀' : '📖', c, REF.filter((r) => r[1] === c).length + ' topics'])).join('') + '</div>';
   }
   shell('home', h);
   bindSearchBox();
@@ -6117,6 +6139,7 @@ const SYN = {
   load: 'loads', loading: 'loads', weight: 'weights density', weigh: 'weights', heavy: 'weights',
   days: 'striking gain curing', day: 'striking gain', week: 'striking', weeks: 'striking', time: 'striking gain', soon: 'striking gain', early: 'striking gain',
   slope: 'pitch falls batter', angle: 'pitch', fall: 'falls', gradient: 'falls',
+  width: 'wide', wide: 'width', height: 'high', high: 'height', toilets: 'wc urinal', wc: 'toilet', urinal: 'toilet', students: 'pupils', pupils: 'students', children: 'pupils students', classroom: 'classrooms', minimum: 'min least', size: 'sizes', sizes: 'size',
   stair: 'stairs', steps: 'stairs riser', step: 'stairs riser', ceiling: 'ceilings', gutter: 'gutters', downpipe: 'gutters', fence: 'fencing', paving: 'paving pavers'
 };
 const strip = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -6132,7 +6155,7 @@ function searchIndex() {
 }
 const stem = (w) => w.length > 4 ? w.replace(/(ings|ing|ies|es|ed|s)$/, '') : w;
 function hubSearch(q) {
-  const ws = Array.from(new Set(words(q).filter((w) => !STOP.has(w) && !/^\d+$/.test(w)))); if (!ws.length) return [];
+  const ws = Array.from(new Set(words(q).filter((w) => !STOP.has(w) && !/^\d+(\.\d+)?[a-z]*$/.test(w)))); if (!ws.length) return [];
   const items = hubTools().map(([href, icon, title, sub, keys, g]) => ({ kind: g, title, keys, body: sub, href, icon })).concat(searchIndex());
   const low = items.map((it) => ({ t: it.title.toLowerCase(), k: it.keys.toLowerCase(), b: it.body.toLowerCase() }));
   const inIt = (L, w) => L.t.includes(w) || L.k.includes(w) || L.b.includes(w);
@@ -6149,7 +6172,7 @@ function hubSearch(q) {
     }
     if (!hit) return;
     sc *= 0.5 + 0.5 * hit / terms.length; if (/^(Calculators|Conversions|Materials)$/.test(it.kind)) sc *= 1.1;
-    scored.push({ it, sc });
+    scored.push({ it: Object.assign({}, it, { full: hit === terms.length }), sc });
   });
   scored.sort((a, b) => b.sc - a.sc);
   const top = scored[0] ? scored[0].sc : 0;
@@ -6175,14 +6198,16 @@ function viewSearch(raw) {
   let h = '<h1>Search</h1>' + searchBox(q);
   if (ans) h += '<div class="card hans"><div class="muted">' + esc(ans.title) + '</div>' + ans.lines.map((l, i) => '<div class="' + (i ? 'hal' : 'ha1') + '">' + esc(l) + '</div>').join('') + '<a class="btn light sm" href="' + ans.href + '" style="margin-top:8px">Open the ' + (ans.href.includes('units') ? 'unit converter' : 'calculator') + '</a></div>';
   if (q) {
-    const r0 = res[0] && res[0].href.startsWith('#/ref/') ? REF.find((r) => '#/ref/' + r[0] === res[0].href) : null;
+    const r0 = res[0] && res[0].full && res[0].href.startsWith('#/ref/') ? REF.find((r) => '#/ref/' + r[0] === res[0].href) : null;
     if (r0) h += '<div class="card hbest"><div class="muted">Best match · ' + esc(r0[1]) + '</div><h2>' + esc(r0[2]) + '</h2><div class="refbody">' + r0[4] + '</div><p class="muted" style="margin:8px 0 0">Rules of thumb for site use. The drawings, specification and engineer govern on a real job.</p></div>';
+    if (!ans) h += '<div id="hlib"></div>';
     h += res.length > (r0 ? 1 : 0) ? '<div class="card hres">' + (r0 ? '<div class="muted" style="padding:10px 16px 0">More results</div>' : '') + res.slice(r0 ? 1 : 0).map((r) => '<a class="hr" href="' + r.href + '"><span class="muted">' + esc(r.kind) + '</span><b>' + esc(r.title) + '</b><span>' + snippet(r.body, q) + '</span></a>').join('') + '</div>' : (ans || r0 ? '' : '<div class="card"><p>Nothing in GIRDER matches <b>' + esc(q) + '</b>. Try other words, or search the web below.</p></div>');
-    if (!ans) h += webLinks(q);
+    if (!ans) h += '<div id="hwiki"></div>' + webLinks(q);
   } else h += '<div class="card"><p>Search the calculators, the reference library and the site guide. You can also type a conversion (<b>3000 psi to MPa</b>, <b>5 ft 6 in to mm</b>, <b>20 yd3 to m3</b>) or a sum (<b>12 x 3.5 x 0.15</b>).</p></div>';
   shell('search', h);
   bindSearchBox();
   if (!q) $('#hsq').focus();
+  if (q && !ans) { libSearchInto('#hlib', q); wikiInto('#hwiki', q); }
 }
 
 // ---- reference library pages
@@ -6339,6 +6364,152 @@ function logToCalc(kind, picked) {
   }
   const s = mcState(); s[kind] = Object.assign({}, s[kind] || {}, v); try { localStorage.setItem('girder.mcalc', JSON.stringify(s)); } catch (e) { /* ignore */ }
   toast('Sizes filled in — check them'); go('#/m/' + kind);
+}
+
+// ---------------------------------------------------------------- MY LIBRARY (your own PDFs) AND WIKIPEDIA
+// PDFs you upload stay on this device (IndexedDB); their text is read once and searched with
+// everything else. Wikipedia is asked live when there is an internet connection.
+const LIBKEY = 'girder.library';
+function libList() { try { return JSON.parse(localStorage.getItem(LIBKEY)) || []; } catch (e) { return []; } }
+function libSave(l) { try { localStorage.setItem(LIBKEY, JSON.stringify(l)); } catch (e) { toast('Could not save the library list'); } }
+let LIBTXT = null; // { id: [page texts] } cached in memory
+async function libTexts() {
+  if (LIBTXT) return LIBTXT;
+  LIBTXT = {};
+  for (const d of libList()) { const t = await DFILES.get('libtxt:' + d.id); if (t) LIBTXT[d.id] = t; }
+  return LIBTXT;
+}
+async function libReadText(doc, progress) {
+  const pages = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p), tc = await page.getTextContent();
+    let last = null, line = '';
+    const out = [];
+    for (const it of tc.items) { const y = it.transform ? it.transform[5] : 0; if (last !== null && Math.abs(y - last) > 2) { out.push(line); line = ''; } line += (line && !line.endsWith(' ') ? ' ' : '') + it.str; last = y; }
+    if (line) out.push(line);
+    pages.push(out.join('\n').replace(/[ \t]+/g, ' ').trim());
+    if (progress && p % 5 === 0) progress(p / doc.numPages);
+  }
+  return pages;
+}
+async function libAdd(files) {
+  const lib = await pdfLib(), list = libList();
+  for (const f of files) {
+    if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast(f.name + ' is not a PDF — save it as PDF first'); continue; }
+    const id = uid();
+    const st = $('#libstatus'); if (st) st.textContent = 'Reading ' + f.name + '…';
+    try {
+      const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+      const pages = await libReadText(doc, (x) => { if (st) st.textContent = 'Reading ' + f.name + '… ' + Math.round(x * 100) + '%'; });
+      const chars = pages.reduce((a, b) => a + b.length, 0);
+      await DFILES.put('lib:' + id, f); await DFILES.put('libtxt:' + id, pages);
+      list.push({ id, name: f.name.replace(/\.pdf$/i, ''), file: f.name, size: f.size, pages: doc.numPages, chars, scanned: chars < doc.numPages * 40, added: new Date().toISOString() });
+      libSave(list); if (LIBTXT) LIBTXT[id] = pages;
+    } catch (e) { toast('Could not read ' + f.name + ': ' + e.message); }
+  }
+  if ($('#libstatus')) $('#libstatus').textContent = '';
+}
+async function libOcr(d) {
+  const blob = await DFILES.get('lib:' + d.id); if (!blob) { toast('The file is not on this device'); return; }
+  const lib = await pdfLib(), doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const pages = (await DFILES.get('libtxt:' + d.id)) || [], st = $('#libstatus');
+  try {
+    for (let p = 1; p <= doc.numPages; p++) {
+      if ((pages[p - 1] || '').length > 40) continue;
+      if (st) st.textContent = 'Reading page ' + p + ' of ' + doc.numPages + ' with text recognition…';
+      const page = await doc.getPage(p), v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(2.5, 3000 / Math.max(v1.width, v1.height)) });
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      const items = await ocrItems([{ page: p, canvas: cv, toPdf: (x, y) => vp.convertToPdfPoint(x, y) }], () => {});
+      pages[p - 1] = DP.rows(items).map((r) => r.text).join('\n');
+      await DFILES.put('libtxt:' + d.id, pages);
+    }
+    const list = libList(), x = list.find((y) => y.id === d.id); x.chars = pages.reduce((a, b) => a + b.length, 0); x.scanned = false; x.ocr = true; libSave(list);
+    if (LIBTXT) LIBTXT[d.id] = pages; toast('Text read from ' + d.name);
+  } catch (e) { toast('Text recognition needs an internet connection the first time'); }
+  if (st) st.textContent = '';
+}
+function viewLibrary(id, page) {
+  if (id) return viewLibDoc(id, +page || 1);
+  const list = libList();
+  shell('search', '<div class="muted"><a href="#/">Home</a> › Look things up</div><h1>My library</h1>' + searchBox('') +
+    '<div class="card"><p>Add PDFs you already have — Ministry of Education school standards, specifications, contract conditions, code books you own, manufacturers\' guides. GIRDER reads the text once and keeps the files <b>on this device</b>; Search then finds the right page in them along with everything else.</p>' +
+    '<label class="btn" style="display:inline-block;cursor:pointer">＋ Add PDFs<input type="file" id="libup" accept="application/pdf,.pdf" multiple style="display:none"></label> <span id="libstatus" class="muted"></span>' +
+    info('Scanned documents and Word files', '<p>A scanned PDF is only pictures of pages, so it has no text to search. GIRDER marks those; tap <b>Read with text recognition</b> to read them (needs internet the first time, about a minute a page). A Word document needs saving as PDF first. Files stay on the device they were added on; add them on each device you use.</p>') + '</div>' +
+    (list.length ? '<div class="card"><h2>' + list.length + ' document' + (list.length > 1 ? 's' : '') + '</h2>' + list.map((d) => '<div class="libdoc"><a href="#/library/' + d.id + '/1"><b>📄 ' + esc(d.name) + '</b></a><div class="muted">' + d.pages + ' page' + (d.pages > 1 ? 's' : '') + ' · ' + (d.scanned ? '<span style="color:#B45309;font-weight:700">scanned — no text yet</span>' : (d.ocr ? 'text read by recognition' : 'text found')) + ' · ' + Math.round(d.size / 1024) + ' KB</div><div class="row" style="margin-top:6px">' + (d.scanned ? '<button class="btn sec sm" data-ocr="' + d.id + '">Read with text recognition</button>' : '') + '<button class="btn light sm" data-ren="' + d.id + '">Rename</button><button class="btn light sm" data-rm="' + d.id + '" style="color:#B91C1C">Remove</button></div></div>').join('') + '</div>' : ''));
+  bindSearchBox();
+  $('#libup').onchange = async (e) => { const fs = [...e.target.files]; if (!fs.length) return; await libAdd(fs); viewLibrary(); };
+  document.querySelectorAll('[data-ocr]').forEach((b) => { b.onclick = () => confirmBox('Read this document with text recognition? It needs internet the first time and takes about a minute a page.', 'Read it', async () => { await libOcr(list.find((d) => d.id === b.dataset.ocr)); viewLibrary(); }); });
+  document.querySelectorAll('[data-ren]').forEach((b) => { b.onclick = () => { const d = list.find((x) => x.id === b.dataset.ren), n = prompt('Name', d.name); if (n && n.trim()) { d.name = n.trim(); libSave(list); viewLibrary(); } }; });
+  document.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { const d = list.find((x) => x.id === b.dataset.rm); confirmBox('Remove <b>' + esc(d.name) + '</b> from your library on this device?', 'Remove', () => { libSave(list.filter((x) => x !== d)); DFILES.del('lib:' + d.id); DFILES.del('libtxt:' + d.id); if (LIBTXT) delete LIBTXT[d.id]; viewLibrary(); }); }; });
+}
+let LIBV = { id: null, doc: null, zoom: 1 };
+async function viewLibDoc(id, page) {
+  const d = libList().find((x) => x.id === id); if (!d) return go('#/library');
+  const q = sessionStorage.getItem('girder.libq') || '';
+  shell('search', '<div class="muted"><a href="#/">Home</a> › <a href="#/library">My library</a></div><h1 style="margin-bottom:4px">' + esc(d.name) + '</h1>' +
+    '<div class="row dtools" style="margin:8px 0"><a class="btn light sm" href="#/library/' + id + '/' + Math.max(1, page - 1) + '">◀</a><span class="muted">Page ' + page + ' of ' + d.pages + '</span><a class="btn light sm" href="#/library/' + id + '/' + Math.min(d.pages, page + 1) + '">▶</a><button class="btn light sm" id="lzo">−</button><button class="btn light sm" id="lzi">+</button><button class="btn light sm" id="ltxt">Text of this page</button></div>' +
+    '<div id="libtext" class="card" style="display:none;white-space:pre-wrap;font-size:14px"></div><div class="dscroll" style="max-height:none"><div id="lpage" class="dpage"></div></div>');
+  const blob = await DFILES.get('lib:' + id);
+  if (!blob) { $('#lpage').innerHTML = '<p style="padding:14px">The file is not on this device. Add it again here to see it.</p>'; return; }
+  if (LIBV.id !== id) { const lib = await pdfLib(); LIBV = { id, doc: await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise, zoom: LIBV.zoom || 1 }; }
+  const draw = async () => {
+    const box = $('#lpage'); if (!box) return; box.innerHTML = '';
+    const pg = await LIBV.doc.getPage(Math.min(page, LIBV.doc.numPages)), v1 = pg.getViewport({ scale: 1 }), avail = box.parentElement.clientWidth - 4;
+    const vp = pg.getViewport({ scale: avail / v1.width * LIBV.zoom }), k = Math.min(window.devicePixelRatio || 1, 2), cv = document.createElement('canvas');
+    cv.width = vp.width * k; cv.height = vp.height * k; cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px'; box.style.width = vp.width + 'px'; box.appendChild(cv);
+    await pg.render({ canvasContext: cv.getContext('2d'), viewport: pg.getViewport({ scale: vp.scale * k }) }).promise;
+  };
+  $('#lzi').onclick = () => { LIBV.zoom = Math.min(LIBV.zoom * 1.4, 6); draw(); };
+  $('#lzo').onclick = () => { LIBV.zoom = Math.max(LIBV.zoom / 1.4, 0.5); draw(); };
+  $('#ltxt').onclick = async () => {
+    const box = $('#libtext'); if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+    const t = ((await libTexts())[id] || [])[page - 1] || 'No text on this page.';
+    let h = esc(t); for (const w of words(q).filter((x) => !STOP.has(x) && x.length > 2)) h = h.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
+    box.innerHTML = h; box.style.display = 'block';
+  };
+  draw();
+  if (q) $('#ltxt').click();
+}
+// best pages in your library for a search
+async function libSearch(q) {
+  const T = await libTexts(), list = libList(), ws = Array.from(new Set(words(q).filter((w) => !STOP.has(w) && w.length > 1)));
+  if (!ws.length || !list.length) return [];
+  const terms = ws.map((w) => [w].concat(stem(w) !== w ? [stem(w)] : [], (SYN[w] || SYN[stem(w)] || '').split(' ').filter(Boolean)));
+  const out = [];
+  for (const d of list) {
+    (T[d.id] || []).forEach((txt, i) => {
+      const low = txt.toLowerCase(); if (!low) return;
+      let sc = 0, hit = 0;
+      terms.forEach((alts) => { let best = 0; alts.forEach((a, ai) => { const n = low.split(a).length - 1; if (n) best = Math.max(best, (ai ? 0.6 : 1) * (1 + Math.log(n))); }); if (best) { hit++; sc += best; } });
+      if (hit) out.push({ d, page: i + 1, txt, sc: sc * hit / terms.length, all: hit === terms.length, hit });
+    });
+  }
+  out.sort((a, b) => (b.all - a.all) || (b.sc - a.sc));
+  const need = terms.length <= 2 ? terms.length : Math.ceil(terms.length * 0.6);
+  return out.filter((x) => x.hit >= need).slice(0, 8);
+}
+async function libSearchInto(sel, q) {
+  const box = $(sel); if (!box || !libList().length) return;
+  const res = await libSearch(q); if (!$(sel)) return;
+  sessionStorage.setItem('girder.libq', q);
+  box.innerHTML = res.length ? '<div class="card hres"><div class="muted" style="padding:10px 16px 0">In your library</div>' + res.map((r) => '<a class="hr" href="#/library/' + r.d.id + '/' + r.page + '"><span class="muted">' + esc(r.d.name) + ' · page ' + r.page + '</span><span>' + snippet(r.txt.replace(/\s+/g, ' '), q) + '</span></a>').join('') + '</div>' : '';
+}
+// Wikipedia, asked live
+async function wikiInto(sel, q) {
+  const box = $(sel); if (!box || !navigator.onLine) return;
+  const ws = words(q).filter((w) => !STOP.has(w) && !/^\d+$/.test(w)); if (!ws.length) return;
+  const kw = ws.join(' ');
+  try {
+    const sr = await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=4&srsearch=' + encodeURIComponent(kw + (/construct|build|concrete|steel|struct|engineer/i.test(kw) ? '' : ' construction')));
+    const hits = ((await sr.json()).query || {}).search || [];
+    const cards = [];
+    for (const h of hits.slice(0, 3)) {
+      try { const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(h.title.replace(/ /g, '_'))); if (!r.ok) continue; const s = await r.json(); if (s.type === 'disambiguation' || !s.extract) continue; cards.push(s); } catch (e) { /* skip */ }
+    }
+    if (!cards.length || !$(sel)) return;
+    $(sel).innerHTML = '<div class="card hres"><div class="muted" style="padding:10px 16px 0">From Wikipedia</div>' + cards.map((s) => '<a class="hr" target="_blank" rel="noopener" href="' + esc((s.content_urls && s.content_urls.desktop && s.content_urls.desktop.page) || ('https://en.wikipedia.org/wiki/' + encodeURIComponent(s.title))) + '"><b>' + esc(s.title) + '</b><span>' + esc(s.extract.length > 320 ? s.extract.slice(0, 320).replace(/\s\S*$/, '') + '…' : s.extract) + '</span></a>').join('') + '<p class="muted" style="padding:0 16px 10px;margin:0">Wikipedia is general reference, written by volunteers — check site rules against the specification and engineer.</p></div>';
+  } catch (e) { /* offline or blocked: say nothing */ }
 }
 
 // ---------------------------------------------------------------- start
