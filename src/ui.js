@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -70,7 +70,10 @@ function mergeDB(local, remote) {
   const ds = {};
   for (const e of (remote.drawings || []).concat(local.drawings || [])) { if (!ds[e.id] || newer(e.updated, ds[e.id].updated)) ds[e.id] = e; }
   const drawings = Object.values(ds).filter(alive);
-  return Object.assign({}, local, { projects, estimates, drawings, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+  const ms = {};
+  for (const e of (remote.measures || []).concat(local.measures || [])) { if (!ms[e.id] || newer(e.updated, ms[e.id].updated)) ms[e.id] = e; }
+  const measures = Object.values(ms).filter(alive);
+  return Object.assign({}, local, { projects, estimates, drawings, measures, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
 }
 async function syncNow(manual) {
   const code = syncCfg().code;
@@ -81,13 +84,13 @@ async function syncNow(manual) {
   try {
     load();
     const remote = await sbGet(code);
-    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.deleted || []);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.measures || []) + JSON.stringify(DB.deleted || []);
     const merged = mergeDB(DB, remote);
-    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.deleted || []);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.measures || []) + JSON.stringify(merged.deleted || []);
     DB = merged;
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
-    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], deleted: DB.deleted || [] };
-    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], measures: DB.measures || [], deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.measures || []) !== JSON.stringify(out.measures) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
     syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
     syncSet({ last: new Date().toISOString() });
     if (changedHere && canRerender()) render(); else paintSync();
@@ -632,6 +635,7 @@ function render() {
   if (r[0] === 'search') return viewSearch(r.slice(1).join('/'));
   if (r[0] === 'ref') return viewRef(r[1], r[2]);
   if (r[0] === 'm') return viewMCalc(r[1]);
+  if (r[0] === 'log') return viewLog();
   if (r[0] === 'projects') return viewHome();
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
@@ -1182,7 +1186,10 @@ const MANUAL = `
 <p>Type a <b>conversion</b> into search and the answer shows at the top: <i>3000 psi to MPa</i>, <i>5 ft 6 in to mm</i>, <i>5'6"</i>, <i>20 yd3 to m3</i>, <i>90 F to C</i>. A value with no target unit (<i>100 kPa</i>) is shown in all the common units. Type a <b>sum</b> (<i>12 x 3.5 x 0.15</i>) and the result shows.</p>
 <p><b>Search the web</b> at the bottom of the results opens Google, YouTube or picture results in your web browser, with "construction" added so the results stay on topic. It needs an internet connection.</p>
 <p><b>Calculators</b>: scientific calculator, concrete, blocks, rebar, roof and slopes, and shapes. <b>Conversions</b>: the unit converter (enter length × width to get an area, and so on) and imperial ↔ metric tables.</p>
-<p><b>Materials calculators</b> on Home work out the materials for one piece of work (a slab, a block wall, render, a roof) straight away. <b>Add to a materials estimate</b> puts it into a list for a whole job under <b>Materials</b>.</p>
+<p><b>Materials calculators</b> on Home work out the materials for one piece of work straight away: concrete, floor slabs, strip and pad foundations, excavation (with straight or sloped sides), block walls, render and roughcast, screed, tiles, paint, pitched and flat roofs, concrete stairs, gutters and downpipes (with rainwater tank size), ceilings and drywall partitions, chain-link fencing, paving and kerbs, and doors and windows. <b>Add to a materials estimate</b> puts it into a list for a whole job under <b>Materials</b>.</p>
+<p><b>Concrete stairs</b> works out the number and height of risers, the treads and the total going from the floor-to-floor height, checks them against the usual code limits, and gives the concrete, steel and formwork. <b>Gutters, downpipes and rainwater tank</b> sizes the gutters and downpipes for the roof area and rainfall, and, if you ask, the tank for a number of people and dry days. <b>Doors and windows</b> takes one line per opening type (for example <i>D1 0.9 x 2.1 x 6 door</i> or <i>W1 1.2 x 1.2 x 12 louvre</i>) and gives the opening area to take off walls, frames, glass, louvre blades, ironmongery and lintels.</p>
+<p><b>Measure log</b> (on Home under Calculators) keeps measurements taken on site, by school or site. Type sizes in metres, millimetres or feet and inches. Tick one or more and tap <b>Use in a calculator</b>: GIRDER fills in the sizes for you. Ticking several adds them together, for example the lengths of several walls, so only calculators that use a total length or area are offered. The log syncs between devices with everything else.</p>
+<p><b>Send to TALLYMARK</b> (on every materials calculator and materials estimate) sends the materials list to TALLYMARK to be priced. GIRDER shows a link code; in TALLYMARK click <b>From GIRDER</b> in the bill and type that code the first time. Each list arrives as its own section. This needs an internet connection.</p>
 <p><b>Look things up</b> holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
 <p><b>Engineering tools</b> (projects and code calculations, quick design, drawing check, code library) are hidden. Turn them on in Settings → Engineering tools; the sections below on those tools apply once they are shown.</p>
 </div></details>

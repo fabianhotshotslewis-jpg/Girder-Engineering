@@ -10,6 +10,7 @@ function hubTools() {
     ['#/calc/rebar', '⫼', 'Rebar', 'Bars, cut lengths and weight for a member', 'rebar steel bars weight cut length bar schedule slab beam column footing lintel', 'Calculators'],
     ['#/calc/roof', '⌂', 'Roof & slopes', 'Pitch, angle, slope length, roof area', 'roof pitch slope angle degrees rise run rafter length area', 'Calculators'],
     ['#/calc/shapes', '◯', 'Shapes', 'Areas and volumes of any shape', 'area volume circle triangle trapezium cylinder cone shape', 'Calculators'],
+    ['#/log', '📏', 'Measure log', 'Site measurements that fill in the calculators', 'measure measurements log site dimensions room sizes tape', 'Calculators'],
     ['#/calc/units', '⇄', 'Unit converter', 'Length, area, volume, weight, pressure and more', 'convert conversion units length area volume weight pressure psi mpa feet metres inches', 'Conversions'],
     ['#/calc/table', '⇅', 'Imperial ↔ metric tables', 'Fractions, common sizes and bars at a glance', 'imperial metric table fractions inches mm', 'Conversions']
   ];
@@ -195,8 +196,9 @@ function viewMCalc(kind) {
     const r = M.calcItem(it), tot = M.totals([it], 42.5);
     $('#mcr').innerHTML = '<h2>Materials</h2>' + (tot.length ? '<table>' + tot.map((t) => '<tr><td>' + esc(t.name) + '</td><td style="text-align:right"><b>' + qfmt(t) + '</b> ' + esc(t.unit) + '</td></tr>').join('') + '</table>' : '<p class="muted">Enter the sizes.</p>') +
       '<h3>Working</h3><div class="mwork">' + r.work.map(([a, b]) => '<div><span>' + esc(a) + '</span> ' + esc(b) + '</div>').join('') + '</div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn sec sm" id="mcadd">Add to a materials estimate</button><button class="btn light sm" id="mcsh">Share</button><button class="btn light sm" id="mcrs">Reset</button></div>';
+      '<div class="row" style="margin-top:10px"><button class="btn sec sm" id="mcadd">Add to a materials estimate</button><button class="btn sm" id="mctm">Send to TALLYMARK</button><button class="btn light sm" id="mcsh">Share</button><button class="btn light sm" id="mcrs">Reset</button></div>';
     $('#mcadd').onclick = () => mcAdd(it);
+    $('#mctm').onclick = () => sendToTallymark(K.label.split(' (')[0], tot);
     $('#mcsh').onclick = async () => { const t = K.label + '\n' + tot.map((x) => x.name + ': ' + qfmt(x) + ' ' + x.unit).join('\n'); try { if (navigator.share) await navigator.share({ title: 'GIRDER', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch (e) { /* cancelled */ } };
     $('#mcrs').onclick = () => { const s = mcState(); delete s[kind]; try { localStorage.setItem('girder.mcalc', JSON.stringify(s)); } catch (e) { /* ignore */ } viewMCalc(kind); };
   };
@@ -219,4 +221,110 @@ function mcAdd(it) {
   bg.querySelector('[data-n]').onclick = () => bg.remove();
   bg.querySelector('[data-new]').onclick = () => { bg.remove(); const e = { id: uid(), name: 'Materials estimate ' + (list.length + 1), projectId: '', bag: 42.5, items: [], rates: {}, created: now, updated: now }; list.push(e); addTo(e); };
   bg.querySelectorAll('[data-ee]').forEach((b) => { b.onclick = () => { bg.remove(); addTo(list.find((e) => e.id === b.dataset.ee)); }; });
+}
+
+// ---------------------------------------------------------------- send quantities to TALLYMARK
+// GIRDER puts the materials list in a cloud "outbox" under a link code; TALLYMARK's
+// "From GIRDER" reads it with the same code and adds each send as a section to price.
+function tmCode() {
+  let c = ''; try { c = localStorage.getItem('girder.tmcode') || ''; } catch (e) { /* ignore */ }
+  if (!c) { c = syncCfg().code || newSyncCode(); try { localStorage.setItem('girder.tmcode', c); } catch (e) { /* ignore */ } }
+  return c;
+}
+async function outboxGet(code) {
+  const r = await fetch(SB_URL + '/rest/v1/' + SB_TABLE + '?select=data&code=eq.' + encodeURIComponent('girder-out:' + code), { headers: { apikey: SB_KEY, Accept: 'application/json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error('cloud ' + r.status); const a = await r.json(); return (a && a[0] && a[0].data) || { app: 'GIRDER', items: [] };
+}
+async function outboxPut(code, data) {
+  const r = await fetch(SB_URL + '/rest/v1/' + SB_TABLE + '?on_conflict=code', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ code: 'girder-out:' + code, data, updated_at: new Date().toISOString() }]) });
+  if (!r.ok) throw new Error('cloud ' + r.status);
+}
+const tmUnit = (u) => /^bags/.test(u) ? 'bag' : u.replace(' (one use)', '').replace('³', '3').replace('²', '2');
+async function sendToTallymark(title, totals) {
+  const lines = totals.filter((t) => t.qty > 0).map((t) => ({ desc: t.name, unit: tmUnit(t.unit), qty: /bags|sheets|pieces|no\.|rolls|sets/.test(t.unit) ? Math.ceil(t.qty) : Math.round(t.qty * 100) / 100 }));
+  if (!lines.length) { toast('Nothing to send yet'); return; }
+  const code = tmCode();
+  try {
+    toast('Sending…');
+    const box = await outboxGet(code); box.app = 'GIRDER'; box.items = (box.items || []).slice(-49);
+    box.items.push({ id: uid(), at: new Date().toISOString(), title, from: DB.settings.name || '', lines });
+    await outboxPut(code, box);
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal"><h2>Sent to TALLYMARK</h2><p><b>' + esc(title) + '</b> — ' + lines.length + ' line' + (lines.length > 1 ? 's' : '') + ' are waiting in TALLYMARK.</p><p>In TALLYMARK open the estimate, go to the bills and tap <b>From GIRDER</b>. The first time it asks for this link code:</p><div class="tmcode">' + esc(code) + '</div><p class="muted">Each send arrives as its own section, ready to price.</p><button class="btn" data-ok>OK</button></div>';
+    document.body.appendChild(bg); bg.querySelector('[data-ok]').onclick = () => bg.remove();
+  } catch (e) { toast('Could not reach the cloud. Check the internet connection.'); }
+}
+
+// ---------------------------------------------------------------- measure log
+// Measurements taken on site, fed into the materials calculators.
+const measures = () => (DB.measures = DB.measures || []);
+const MEAS = { // [length, width, height/depth, count] field keys; A = area field (length × width)
+  concrete: ['L', 'W', 'D', 'n'], slabgrade: ['L', 'W'], strip: ['Lt'], pad: ['B', 'Lf', 'D'], excav: ['L', 'W', 'D'], walls: ['L', null, 'H'], render: ['L', null, 'H'],
+  screed: 'A', tiles: 'A', paint: 'A', roof: ['L', 'W'], flatroof: ['L', 'W'], stairs: [null, 'W', 'H', 'n'], gutters: ['L', 'W'], ceiling: ['L', 'W', 'H', 'n'],
+  fence: ['L', null, 'H'], paving: ['L', 'W'], openings: 'list', slopedexc: ['L', 'W', 'D', 'n']
+};
+const SUMMABLE = { strip: 1, walls: 1, render: 1, fence: 1, screed: 1, tiles: 1, paint: 1, openings: 1 };
+function logDim(s) {
+  s = String(s || '').trim(); if (!s) return null;
+  let m = s.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft)\s*-?\s*(\d+(?:\.\d+)?)?(?:\s+(\d+)\/(\d+))?\s*(?:"|in)?$/i); if (m) return (+m[1] * 12 + (+m[2] || 0) + (m[3] ? m[3] / m[4] : 0)) * 0.0254;
+  m = s.match(/^(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*(?:"|in)$/i); if (m) return (+m[1] + (m[2] ? m[2] / m[3] : 0)) * 0.0254;
+  m = s.match(/^(\d+(?:\.\d+)?)\s*mm$/i); if (m) return +m[1] / 1000;
+  m = s.match(/^(\d+(?:\.\d+)?)\s*m?$/i); if (m) return +m[1] > 30 ? +m[1] / 1000 : +m[1];
+  return NaN;
+}
+const dimTxt = (m) => m == null ? '' : fmLen(m);
+function fmLen(m) { const inch = m / 0.0254, ft = Math.floor(inch / 12 + 1e-9), i = Math.round((inch - ft * 12) * 4) / 4; return nice(m, 4) + ' m (' + (i === 12 ? (ft + 1) + "'-0\"" : ft + "'-" + i + '"') + ')'; }
+function viewLog() {
+  const list = measures();
+  const sites = Array.from(new Set(list.map((x) => x.site).filter(Boolean))).sort();
+  const st = (() => { try { return JSON.parse(sessionStorage.getItem('girder.logf')) || {}; } catch (e) { return {}; } })();
+  const sel = new Set(st.sel || []), site = st.site || '';
+  const shown = list.filter((x) => !site || x.site === site).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  shell('calc', '<div class="muted"><a href="#/">Home</a></div><h1>Measure log</h1>' +
+    '<div class="card"><h2>Add a measurement</h2><div class="fg">' +
+    '<label class="f"><span>School or site</span><input id="lsite" list="lsites" value="' + esc(st.lastSite || '') + '" placeholder="e.g. Grants High"><datalist id="lsites">' + sites.map((s) => '<option value="' + esc(s) + '">').join('') + '</datalist></label>' +
+    '<label class="f"><span>What it is</span><input id="lname" placeholder="e.g. Classroom 3 floor"></label>' +
+    '<label class="f"><span>Length</span><input id="lL" placeholder="m, mm or 12\'6&quot;"></label><label class="f"><span>Width</span><input id="lW" placeholder="optional"></label>' +
+    '<label class="f"><span>Height or depth</span><input id="lH" placeholder="optional"></label><label class="f"><span>How many</span><input id="ln" inputmode="decimal" value="1"></label>' +
+    '<label class="f"><span>Note</span><input id="lnote" placeholder="optional"></label></div><button class="btn" id="ladd">Add to the log</button>' +
+    info('How to type sizes', '<p>Type metres (3.6), millimetres (3600 or 3600mm) or feet and inches (12\'6", 12 ft 6 in, 150"). Numbers over 30 are taken as millimetres. Tick measurements below and tap <b>Use in a calculator</b> to fill the sizes in for you.</p>') + '</div>' +
+    '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Measurements</h2><select id="lsf"><option value="">All sites</option>' + sites.map((s) => '<option' + (s === site ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' +
+    (shown.length ? '<div class="lrows">' + shown.map((x) => '<label class="lrow"><input type="checkbox" data-sel="' + x.id + '"' + (sel.has(x.id) ? ' checked' : '') + '><div><b>' + esc(x.name || 'Measurement') + '</b>' + (x.n > 1 ? ' × ' + x.n : '') + '<div class="muted">' + esc([x.site, x.L != null ? 'L ' + dimTxt(x.L) : '', x.W != null ? 'W ' + dimTxt(x.W) : '', x.H != null ? 'H ' + dimTxt(x.H) : '', x.L != null && x.W != null ? 'area ' + nice(x.L * x.W * (x.n || 1), 4) + ' m²' : '', x.note].filter(Boolean).join(' · ')) + '</div></div><button class="x" data-del="' + x.id + '" title="Delete">✕</button></label>').join('') + '</div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn sec" id="luse">Use in a calculator (' + sel.size + ' ticked)</button><button class="btn light" id="lshare">Share the list</button></div>' : '<p class="muted">No measurements yet.</p>') + '</div>');
+  const keep = (o) => { try { sessionStorage.setItem('girder.logf', JSON.stringify(Object.assign(st, o))); } catch (e) { /* ignore */ } };
+  $('#lsf').onchange = (e) => { keep({ site: e.target.value }); viewLog(); };
+  $('#ladd').onclick = () => {
+    const vals = ['L', 'W', 'H'].map((k) => logDim($('#l' + k).value));
+    if (vals.some((v) => Number.isNaN(v))) { toast('A size could not be read — try 3.6, 3600 or 12\'6"'); return; }
+    if (vals.every((v) => v == null)) { toast('Enter at least one size'); return; }
+    const now = new Date().toISOString(), s = $('#lsite').value.trim();
+    measures().push({ id: uid(), site: s, name: $('#lname').value.trim(), L: vals[0], W: vals[1], H: vals[2], n: parseFloat($('#ln').value) || 1, note: $('#lnote').value.trim(), created: now, updated: now });
+    save(); keep({ lastSite: s }); toast('Added'); viewLog();
+  };
+  document.querySelectorAll('[data-sel]').forEach((c) => { c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); keep({ sel: [...sel] }); $('#luse').textContent = 'Use in a calculator (' + sel.size + ' ticked)'; }; });
+  document.querySelectorAll('[data-del]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); const x = list.find((y) => y.id === b.dataset.del); confirmBox('Delete <b>' + esc(x.name || 'this measurement') + '</b>?', 'Delete', () => { DB.measures = list.filter((y) => y !== x); DB.deleted = DB.deleted || []; DB.deleted.push({ id: x.id, at: new Date().toISOString() }); sel.delete(x.id); keep({ sel: [...sel] }); save(); viewLog(); }); }; });
+  if ($('#lshare')) $('#lshare').onclick = async () => { const t = 'Measurements' + (site ? ' — ' + site : '') + '\n' + shown.map((x) => '• ' + (x.name || 'Measurement') + (x.n > 1 ? ' × ' + x.n : '') + ': ' + ['L', 'W', 'H'].filter((k) => x[k] != null).map((k) => k + ' ' + dimTxt(x[k])).join(', ')).join('\n'); try { if (navigator.share) await navigator.share({ title: 'GIRDER', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch (e) { /* cancelled */ } };
+  if ($('#luse')) $('#luse').onclick = () => {
+    const picked = list.filter((x) => sel.has(x.id)); if (!picked.length) { toast('Tick one or more measurements first'); return; }
+    const kinds = Object.entries(M.KINDS).filter(([k]) => MEAS[k] && (picked.length === 1 || SUMMABLE[k]));
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal" style="max-height:85vh;overflow:auto"><h2>Use ' + (picked.length > 1 ? picked.length + ' measurements' : '"' + esc(picked[0].name || 'measurement') + '"') + ' in…</h2>' + (picked.length > 1 ? '<p class="muted">Several measurements are added together, so only calculators that use a total length or area are listed.</p>' : '') + '<div style="display:flex;flex-direction:column;gap:6px;margin:10px 0">' + kinds.map(([k, K]) => '<button class="btn light" data-k="' + k + '" style="justify-content:flex-start">' + esc(K.icon + ' ' + K.label) + '</button>').join('') + '</div><button class="btn light" data-n>Cancel</button></div>';
+    document.body.appendChild(bg); bg.querySelector('[data-n]').onclick = () => bg.remove();
+    bg.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { bg.remove(); logToCalc(b.dataset.k, picked); }; });
+  };
+}
+function logToCalc(kind, picked) {
+  const map = MEAS[kind], v = {}, r3 = (x) => String(Math.round(x * 1000) / 1000), area = (x) => (x.L || 0) * (x.W != null ? x.W : (x.H || 0)) * (x.n || 1);
+  if (map === 'A') { v.A = r3(picked.reduce((a, x) => a + area(x), 0)); if (kind === 'render') v.mode = 'area'; }
+  else if (map === 'list') v.list = picked.map((x, i) => (x.name || 'O' + (i + 1)).replace(/\s+/g, '-') + ' ' + r3(x.L || 0) + ' x ' + r3(x.H != null ? x.H : x.W || 0) + ' x ' + (x.n || 1) + (/win|louv/i.test(x.name || '') ? (/louv/i.test(x.name) ? ' louvre' : ' window') : ' door')).join('\n');
+  else {
+    const [kL, kW, kH, kN] = map, one = picked[0];
+    if (kL) v[kL] = r3(picked.length > 1 ? picked.reduce((a, x) => a + (x.L || 0) * (x.n || 1), 0) : (one.L || 0));
+    if (kW && one.W != null) v[kW] = r3(one.W);
+    if (kH && one.H != null) v[kH] = r3(one.H);
+    if (kN && picked.length === 1 && one.n > 1) v[kN] = String(one.n);
+    if (kind === 'render' || kind === 'walls') v.mode = 'walls';
+  }
+  const s = mcState(); s[kind] = Object.assign({}, s[kind] || {}, v); try { localStorage.setItem('girder.mcalc', JSON.stringify(s)); } catch (e) { /* ignore */ }
+  toast('Sizes filled in — check them'); go('#/m/' + kind);
 }

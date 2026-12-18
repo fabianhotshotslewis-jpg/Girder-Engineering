@@ -236,6 +236,10 @@ table.drep tr.bad td{background:#FEE2E2}table.drep tr.warn td{background:#FEF3C7
 .hlinks a{background:#F1F5F9;border:1px solid #CBD5E1;border-radius:8px;padding:6px 10px;text-decoration:none;color:var(--navy);font-weight:600;font-size:13.5px}
 .refbody table{margin:6px 0}.refbody p,.refbody li{font-size:15px;line-height:1.55}
 @media (max-width:600px){.htiles{grid-template-columns:1fr 1fr}.htile{grid-template-columns:1fr;text-align:left}.htile i{grid-row:auto;margin-bottom:6px}.hsearch input{font-size:16px}}
+.tmcode{font:800 26px/1.2 Consolas,monospace;letter-spacing:3px;text-align:center;background:#0B2545;color:#fff;border-radius:10px;padding:12px;margin:10px 0}
+.lrows{display:flex;flex-direction:column}
+.lrow{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:9px 2px;border-bottom:1px solid #E2E8F0;cursor:pointer}
+.lrow input{width:20px;height:20px}
 
 </style>
 </head>
@@ -2238,6 +2242,259 @@ KINDS.flatroof = {
   }
 };
 
+// ---- stairs, drainage, ceilings, fencing, paving, doors and windows, sloped excavation
+const barKg = { '10': 0.617, '12': 0.888 };
+KINDS.stairs = {
+  label: 'Concrete stairs (risers, treads, concrete, steel)', group: 'Stairs, paving and fencing', icon: '▟',
+  fields: [
+    { k: 'H', label: 'Floor to floor height', unit: 'm', t: 'num', def: 3.0 },
+    { k: 'W', label: 'Stair width', unit: 'm', t: 'num', def: 1.5 },
+    { k: 'flights', label: 'Layout', t: 'sel', opts: [['1', 'One straight flight'], ['2', 'Two flights with a half landing']], def: '2' },
+    { k: 'rmax', label: 'Highest riser allowed', unit: 'mm', t: 'num', def: 175 },
+    { k: 'tread', label: 'Tread (going of each step)', unit: 'mm', t: 'num', def: 280 },
+    { k: 'waist', label: 'Waist slab thickness', unit: 'mm', t: 'num', def: 150 },
+    { k: 'n', label: 'How many stairs the same', t: 'num', def: 1 },
+    mixField('1:1.5:3'), wasteField(5)
+  ],
+  calc(v) {
+    const H = num(v.H, 0) * 1000, W = num(v.W, 0), T = num(v.tread, 280), fl = v.flights === '2' ? 2 : 1, n = num(v.n, 1), ws = num(v.waist, 150) / 1000;
+    const R0 = Math.max(num(v.rmax, 175), 100), nr = Math.max(Math.ceil(H / R0), 2), R = H / nr;
+    const perFlight = [Math.ceil(nr / fl)]; if (fl === 2) perFlight.push(nr - perFlight[0]);
+    const treads = nr - fl, going = treads * T / 1000, ang = Math.atan(R / T) * 180 / Math.PI, blondel = 2 * R + T;
+    let vol = 0, soffit = 0, mainKg = 0, distKg = 0;
+    for (const r of perFlight) {
+      const run = (r - 1) * T / 1000, rise = r * R / 1000, slope = Math.hypot(run, rise);
+      vol += W * (slope * ws + (r - 1) * (R / 1000) * (T / 1000) / 2); soffit += W * slope;
+      const nm = Math.floor(W / 0.15) + 1, nd = Math.floor(slope / 0.25) + 1;
+      mainKg += nm * (slope + 0.9) * barKg['12']; distKg += nd * W * barKg['10'];
+    }
+    const land = fl === 2 ? W * W : 0; vol += land * ws; soffit += land;
+    if (land) { mainKg += (Math.floor(W / 0.15) + 1) * (W + 0.6) * barKg['12']; distKg += (Math.floor(W / 0.25) + 1) * W * barKg['10']; }
+    vol *= n; soffit *= n; mainKg *= n * 1.1; distKg *= n * 1.1;
+    const lines = [];
+    concrete(lines, vol * (1 + num(v.waste, 5) / 100), v.mix, this.label);
+    lines.push({ k: 'steel_12', name: 'Steel 12 mm (#4) — main bars @ 150', unit: 'kg', qty: mainKg, from: this.label });
+    lines.push({ k: 'steel_10', name: 'Steel 10 mm (#3) — distribution bars @ 250', unit: 'kg', qty: distKg, from: this.label });
+    lines.push({ k: 'ply', name: 'Formwork plywood, 4 × 8 ft sheets (one use)', unit: 'sheets', qty: Math.ceil((soffit + nr * W * R / 1000 * n) * 1.1 / 2.973), from: this.label });
+    const work = [
+      ['Risers', nr + ' of ' + fm(R, 0) + ' mm (' + fm(R / 25.4, 2) + ' in)' + (fl === 2 ? ' — ' + perFlight.join(' + ') + ' per flight' : '')],
+      ['Treads', treads + ' of ' + fm(T, 0) + ' mm (' + fm(T / 25.4, 1) + ' in)' + (fl === 2 ? ' plus a ' + fm(W, 2) + ' m landing' : '')],
+      ['Total going (plan length)', fm(going, 2) + ' m' + (fl === 2 ? ' of steps, split between the two flights' : '')],
+      ['Steepness', fm(ang, 1) + '°; 2 × riser + tread = ' + fm(blondel, 0) + ' mm (comfortable is 600 to 650)'],
+      ['Code limits (IBC)', (R <= 178 && T >= 279 ? 'OK — ' : 'CHECK — ') + 'risers no more than 178 mm (7 in), treads at least 279 mm (11 in), handrails 865–965 mm (34–38 in) high'],
+      ['Concrete', fm(vol, 2) + ' m³ (' + fm(vol / YD3, 2) + ' yd³)']
+    ];
+    return { work, lines };
+  }
+};
+const LEADER = [['2', 50.8, 2880], ['2.5', 63.5, 5220], ['3', 76.2, 8800], ['4', 101.6, 18400], ['5', 127, 34600], ['6', 152.4, 54000]];
+const GUTTER = [['3', 340], ['4', 720], ['5', 1250], ['6', 1940], ['7', 2780], ['8', 3980]];
+KINDS.gutters = {
+  label: 'Gutters, downpipes and rainwater tank', group: 'Drainage', icon: '☔',
+  fields: [
+    { k: 'L', label: 'Roof length on plan (with overhangs)', unit: 'm', t: 'num', def: 20 }, { k: 'W', label: 'Roof width on plan (with overhangs)', unit: 'm', t: 'num', def: 9 },
+    { k: 'runs', label: 'Eaves with gutters', t: 'sel', opts: [['2', 'Both long sides'], ['1', 'One long side'], ['4', 'All four sides (hip roof)']], def: '2' },
+    { k: 'i', label: 'Design rainfall intensity', unit: 'mm/h', t: 'num', def: 150 },
+    { k: 'nd', label: 'Downpipes (0 = about one every 10 m of gutter)', t: 'num', def: 0 },
+    { k: 'eh', label: 'Height from gutter to ground', unit: 'm', t: 'num', def: 3 },
+    { h: 'Rainwater tank (optional)' },
+    { k: 'tank', label: 'Size a tank', t: 'sel', opts: [['no', 'No'], ['yes', 'Yes']], def: 'no' },
+    { k: 'ppl', label: 'People using the water', t: 'num', def: 30, show: (v) => v.tank === 'yes' },
+    { k: 'lpd', label: 'Litres per person per day', unit: 'L', t: 'num', def: 20, show: (v) => v.tank === 'yes' },
+    { k: 'days', label: 'Dry days to cover', t: 'num', def: 30, show: (v) => v.tank === 'yes' },
+    { k: 'rain', label: 'Rainfall per year', unit: 'mm', t: 'num', def: 1500, show: (v) => v.tank === 'yes' }
+  ],
+  calc(v) {
+    const L = num(v.L, 0), W = num(v.W, 0), A = L * W, i = Math.max(num(v.i, 150), 10), runs = num(v.runs, 2);
+    const glen = runs === 4 ? 2 * (L + W) : runs * L, nd = num(v.nd, 0) > 0 ? Math.round(num(v.nd, 0)) : Math.max(runs === 4 ? 4 : runs, Math.ceil(glen / 10));
+    const Aper = A / nd, Q = 0.95 * i * A / 3600, k = 25.4 / i, ft2 = Aper / 0.09290304;
+    const lead = LEADER.find((x) => x[2] * k >= ft2) || null, gut = GUTTER.find((x) => x[1] * k >= ft2 / 2) || null;
+    const work = [
+      ['Roof area on plan', fm(A, 1) + ' m² (' + fm(A / 0.09290304, 0) + ' ft²)'],
+      ['Rain off the roof', fm(Q, 1) + ' litres a second at ' + fm(i, 0) + ' mm/h'],
+      ['Downpipes', nd + ', each draining about ' + fm(Aper, 1) + ' m²'],
+      ['Downpipe size', lead ? lead[0] + ' in (' + fm(lead[1], 0) + ' mm) round, or a square pipe of the same area' : 'more than 6 in — add downpipes'],
+      ['Gutter size', gut ? gut[0] + ' in (' + fm(+gut[0] * 25.4, 0) + ' mm) half-round, with each downpipe in the middle of its length of gutter' : 'more than 8 in — add downpipes'],
+      ['Basis', 'IPC tables 1106.2 and 1106.6 (gutters laid at 1/16 in per ft), scaled to your rainfall']
+    ];
+    const lines = [
+      { k: 'gutter', name: 'Gutter' + (gut ? ' ' + gut[0] + ' in' : ''), unit: 'm', qty: glen * 1.05, from: this.label },
+      { k: 'downpipe', name: 'Downpipe' + (lead ? ' ' + lead[0] + ' in' : ''), unit: 'm', qty: nd * (num(v.eh, 3) + 0.5), from: this.label },
+      { k: 'gbracket', name: 'Gutter brackets (about 900 mm apart)', unit: 'no.', qty: Math.ceil(glen / 0.9) + runs, from: this.label },
+      { k: 'dclip', name: 'Downpipe clips (about 1.5 m apart)', unit: 'no.', qty: nd * Math.ceil(num(v.eh, 3) / 1.5 + 1), from: this.label },
+      { k: 'gout', name: 'Gutter outlets', unit: 'no.', qty: nd, from: this.label }
+    ];
+    if (v.tank === 'yes') {
+      const need = num(v.ppl, 0) * num(v.lpd, 20) * num(v.days, 30), yearYield = A * num(v.rain, 1500) * 0.8;
+      work.push(['Tank to cover ' + num(v.days, 30) + ' dry days', fm(need, 0) + ' litres = ' + fm(need / 1000, 1) + ' m³ = ' + fm(need / GAL, 0) + ' US gallons (' + fm(need / 4.54609, 0) + ' imperial)']);
+      work.push(['Water the roof can collect in a year', fm(yearYield / 1000, 0) + ' m³ (80% of the rain on it); use in a year ' + fm(num(v.ppl, 0) * num(v.lpd, 20) * 365 / 1000, 0) + ' m³']);
+    }
+    return { work, lines };
+  }
+};
+KINDS.ceiling = {
+  label: 'Ceilings and drywall partitions', group: 'Ceilings, doors and windows', icon: '▔',
+  fields: [
+    { k: 'type', label: 'What', t: 'sel', opts: [['tile', 'Suspended ceiling, 2 × 4 ft tiles'], ['gyp', 'Gypsum board ceiling on metal furring'], ['wall', 'Drywall partition (metal studs)']], def: 'tile' },
+    { k: 'L', label: 'Room length (wall length for a partition)', unit: 'm', t: 'num', def: 9 },
+    { k: 'W', label: 'Room width', unit: 'm', t: 'num', def: 7, show: (v) => v.type !== 'wall' },
+    { k: 'H', label: 'Partition height', unit: 'm', t: 'num', def: 3, show: (v) => v.type === 'wall' },
+    { k: 'sides', label: 'Boarded faces', t: 'sel', opts: [['2', 'Both faces'], ['1', 'One face']], def: '2', show: (v) => v.type === 'wall' },
+    { k: 'ss', label: 'Stud spacing', unit: 'mm', t: 'num', def: 400, show: (v) => v.type === 'wall' },
+    { k: 'n', label: 'How many rooms or walls the same', t: 'num', def: 1 },
+    wasteField(10)
+  ],
+  calc(v) {
+    const n = num(v.n, 1), L = num(v.L, 0), w = 1 + num(v.waste, 10) / 100, lines = [], work = [];
+    if (v.type === 'wall') {
+      const H = num(v.H, 3), A = L * H * num(v.sides, 2) * n, studs = (Math.ceil(L * 1000 / num(v.ss, 400)) + 1) * n;
+      work.push(['Board area', fm(A, 1) + ' m²'], ['Studs', studs + ' at ' + fm(H, 2) + ' m']);
+      lines.push({ k: 'gypboard', name: 'Gypsum board 4 × 8 ft (1.2 × 2.4 m)', unit: 'sheets', qty: Math.ceil(A * w / 2.973), from: this.label });
+      lines.push({ k: 'stud', name: 'Metal studs, ' + fm(H, 2) + ' m', unit: 'no.', qty: Math.ceil(studs * w), from: this.label });
+      lines.push({ k: 'track', name: 'Metal track (top and bottom), 3 m lengths', unit: 'no.', qty: Math.ceil(2 * L * n * w / 3), from: this.label });
+      lines.push({ k: 'dscrew', name: 'Drywall screws', unit: 'no.', qty: Math.ceil(A / 2.973 * 32 * w), from: this.label });
+      lines.push({ k: 'dtape', name: 'Joint tape', unit: 'm', qty: A * 1.2, from: this.label });
+      lines.push({ k: 'dcomp', name: 'Joint compound', unit: 'kg', qty: A * 0.5, from: this.label });
+      return { work, lines };
+    }
+    const W = num(v.W, 0), A = L * W * n, P = 2 * (L + W) * n;
+    work.push(['Ceiling area', fm(A, 1) + ' m² (' + fm(A / 0.09290304, 0) + ' ft²)'], ['Perimeter', fm(P, 1) + ' m']);
+    lines.push({ k: 'wangle', name: 'Wall angle, 10 ft (3.05 m) lengths', unit: 'no.', qty: Math.ceil(P * 1.05 / 3.05), from: this.label });
+    if (v.type === 'tile') {
+      lines.push({ k: 'ctile', name: 'Ceiling tiles 2 × 4 ft', unit: 'no.', qty: Math.ceil(A / 0.7432 * w), from: this.label });
+      lines.push({ k: 'mtee', name: 'Main tees 12 ft, at 4 ft centres', unit: 'no.', qty: Math.ceil(A / 1.2192 * w / 3.6576), from: this.label });
+      lines.push({ k: 'ctee', name: 'Cross tees 4 ft, at 2 ft centres', unit: 'no.', qty: Math.ceil(A / 0.7432 * w), from: this.label });
+      lines.push({ k: 'hwire', name: 'Hanger wires (every 4 ft along the mains)', unit: 'no.', qty: Math.ceil(A / 1.4864), from: this.label });
+    } else {
+      lines.push({ k: 'gypboard', name: 'Gypsum board 4 × 8 ft (1.2 × 2.4 m)', unit: 'sheets', qty: Math.ceil(A * w / 2.973), from: this.label });
+      lines.push({ k: 'furring', name: 'Furring channel at 600 mm, 3.66 m (12 ft) lengths', unit: 'no.', qty: Math.ceil(A / 0.6 * w / 3.66), from: this.label });
+      lines.push({ k: 'mrunner', name: 'Main runners at 1.2 m, 3.66 m (12 ft) lengths', unit: 'no.', qty: Math.ceil(A / 1.2 * w / 3.66), from: this.label });
+      lines.push({ k: 'hwire', name: 'Hangers (every 1.2 m along the runners)', unit: 'no.', qty: Math.ceil(A / 1.44), from: this.label });
+      lines.push({ k: 'dscrew', name: 'Drywall screws', unit: 'no.', qty: Math.ceil(A / 2.973 * 32 * w), from: this.label });
+      lines.push({ k: 'dtape', name: 'Joint tape', unit: 'm', qty: A * 1.2, from: this.label });
+      lines.push({ k: 'dcomp', name: 'Joint compound', unit: 'kg', qty: A * 0.5, from: this.label });
+    }
+    return { work, lines };
+  }
+};
+KINDS.fence = {
+  label: 'Chain-link fencing (posts, mesh, rails, concrete)', group: 'Stairs, paving and fencing', icon: '⋕',
+  fields: [
+    { k: 'L', label: 'Fence length', unit: 'm', t: 'num', def: 100 }, { k: 'H', label: 'Fence height', unit: 'm', t: 'num', def: 1.8 },
+    { k: 's', label: 'Line post spacing', unit: 'm', t: 'num', def: 3 },
+    { k: 'ends', label: 'End, corner and gate posts', t: 'num', def: 6 },
+    { k: 'gates', label: 'Gates', t: 'num', def: 1 },
+    { k: 'bw', label: 'Rows of barbed wire on top', t: 'num', def: 3 },
+    { k: 'fd', label: 'Post footing: diameter', unit: 'm', t: 'num', def: 0.3 }, { k: 'fh', label: 'Post footing: depth', unit: 'm', t: 'num', def: 0.75 },
+    mixField('1:2:4')
+  ],
+  calc(v) {
+    const L = num(v.L, 0), H = num(v.H, 1.8), line = Math.max(Math.ceil(L / num(v.s, 3)) + 1 - num(v.ends, 0), 0), posts = line + num(v.ends, 0);
+    const vol = posts * Math.PI * num(v.fd, 0.3) ** 2 / 4 * num(v.fh, 0.75), lines = [];
+    lines.push({ k: 'clmesh', name: 'Chain-link mesh ' + fm(H, 1) + ' m high, 50 ft (15.24 m) rolls', unit: 'rolls', qty: Math.ceil(L * 1.03 / 15.24), from: this.label });
+    lines.push({ k: 'lpost', name: 'Line posts (' + fm(H + num(v.fh, 0.75) + 0.1, 2) + ' m long)', unit: 'no.', qty: line, from: this.label });
+    lines.push({ k: 'tpost', name: 'End, corner and gate posts (heavier)', unit: 'no.', qty: num(v.ends, 0), from: this.label });
+    lines.push({ k: 'trail', name: 'Top rail, 21 ft (6.4 m) lengths', unit: 'no.', qty: Math.ceil(L * 1.05 / 6.4), from: this.label });
+    lines.push({ k: 'twire', name: 'Bottom tension wire', unit: 'm', qty: L * 1.05, from: this.label });
+    lines.push({ k: 'tband', name: 'Tension bars and bands (per end post: 1 bar, 1 band per 300 mm)', unit: 'sets', qty: num(v.ends, 0), from: this.label });
+    lines.push({ k: 'fties', name: 'Fence ties (posts every 300 mm, rail every 600 mm)', unit: 'no.', qty: Math.ceil(line * H / 0.3 + L / 0.6), from: this.label });
+    if (num(v.bw, 0)) lines.push({ k: 'barb', name: 'Barbed wire', unit: 'm', qty: L * num(v.bw, 0) * 1.05, from: this.label });
+    if (num(v.gates, 0)) lines.push({ k: 'gate', name: 'Gates', unit: 'no.', qty: num(v.gates, 0), from: this.label });
+    concrete(lines, vol * 1.1, v.mix, this.label + ' — post footings');
+    return { work: [['Posts', posts + ' (' + line + ' line, ' + num(v.ends, 0) + ' end/corner/gate)'], ['Post footing concrete', fm(vol, 2) + ' m³']], lines };
+  }
+};
+KINDS.paving = {
+  label: 'Paving, walkways and kerbs', group: 'Stairs, paving and fencing', icon: '▩',
+  fields: [
+    { k: 'type', label: 'Surface', t: 'sel', opts: [['pavers', 'Interlocking pavers on sand'], ['conc', 'Concrete slab']], def: 'conc' },
+    { k: 'L', label: 'Length', unit: 'm', t: 'num', def: 30 }, { k: 'W', label: 'Width', unit: 'm', t: 'num', def: 1.5 },
+    { k: 't', label: 'Concrete thickness', unit: 'mm', t: 'num', def: 100, show: (v) => v.type === 'conc' },
+    { k: 'mesh', label: 'Mesh in the slab', t: 'sel', opts: [['yes', 'Yes (2.4 × 4.8 m sheets)'], ['no', 'No']], def: 'yes', show: (v) => v.type === 'conc' },
+    { k: 'pm2', label: 'Pavers per m²', t: 'num', def: 50, show: (v) => v.type === 'pavers' },
+    { k: 'bed', label: 'Sand bedding', unit: 'mm', t: 'num', def: 40, show: (v) => v.type === 'pavers' },
+    { k: 'base', label: 'Compacted marl base', unit: 'mm', t: 'num', def: 150 },
+    { k: 'kerb', label: 'Kerb length', unit: 'm', t: 'num', def: 60 },
+    { k: 'kw', label: 'Kerb width', unit: 'mm', t: 'num', def: 150 }, { k: 'kh', label: 'Kerb height', unit: 'mm', t: 'num', def: 300 },
+    mixField('1:2:4'), wasteField(5)
+  ],
+  calc(v) {
+    const A = num(v.L, 0) * num(v.W, 0), w = 1 + num(v.waste, 5) / 100, lines = [], work = [['Area', fm(A, 1) + ' m² (' + fm(A / 0.09290304, 0) + ' ft²)']];
+    const marl = A * num(v.base, 150) / 1000; if (marl) { lines.push({ k: 'marl', name: 'Marl / fill (loose, delivered)', unit: 'm³', qty: marl * 1.25, from: this.label }); work.push(['Marl base', fm(marl, 2) + ' m³ compacted']); }
+    let vol = 0;
+    if (v.type === 'pavers') {
+      lines.push({ k: 'pavers', name: 'Pavers', unit: 'no.', qty: Math.ceil(A * num(v.pm2, 50) * w), from: this.label });
+      lines.push({ k: 'sand_b', name: 'Bedding sand', unit: 'm³', qty: A * num(v.bed, 40) / 1000 * 1.1, from: this.label });
+      lines.push({ k: 'sand_j', name: 'Jointing sand (fine)', unit: 'm³', qty: A * 0.002, from: this.label });
+    } else {
+      vol = A * num(v.t, 100) / 1000; work.push(['Slab concrete', fm(vol, 2) + ' m³']);
+      if (v.mesh === 'yes') lines.push({ k: 'mesh', name: 'Fabric mesh sheets 2.4 × 4.8 m', unit: 'sheets', qty: Math.ceil(A * 1.15 / 11.52), from: this.label });
+    }
+    const kv = num(v.kerb, 0) * num(v.kw, 150) / 1000 * num(v.kh, 300) / 1000; if (kv) work.push(['Kerb concrete', fm(kv, 3) + ' m³ (' + fm(num(v.kerb, 0), 1) + ' m)']);
+    if (vol + kv > 0) concrete(lines, (vol + kv) * w, v.mix, this.label);
+    return { work, lines };
+  }
+};
+function parseDim(s) { // 0.9, 900, 3', 3'-6", 36"
+  s = String(s).trim(); let m = s.match(/^(\d+(?:\.\d+)?)\s*'\s*-?\s*(\d+(?:\.\d+)?)?\s*"?$/); if (m) return (+m[1] * 12 + (+m[2] || 0)) * 0.0254;
+  m = s.match(/^(\d+(?:\.\d+)?)\s*("|in)$/i); if (m) return +m[1] * 0.0254;
+  const n = parseFloat(s); if (!isFinite(n)) return NaN; return n > 20 ? n / 1000 : n;
+}
+function openingRows(text) {
+  return String(text || '').split(/\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const t = /louv/i.test(l) ? 'louvre' : /win|^w\d/i.test(l) ? 'window' : 'door';
+    const m = l.replace(/×/g, 'x').match(/([\d.]+\s*(?:'\s*-?\s*[\d.]*\s*"?|"|in|mm)?)\s*x\s*([\d.]+\s*(?:'\s*-?\s*[\d.]*\s*"?|"|in|mm)?)(?:\s*x\s*(\d+))?/i);
+    if (!m) return null;
+    return { name: l.split(/\s+/)[0], type: t, w: parseDim(m[1].replace(/mm/i, '')), h: parseDim(m[2].replace(/mm/i, '')), n: +m[3] || 1 };
+  }).filter((r) => r && r.w > 0 && r.h > 0);
+}
+KINDS.openings = {
+  label: 'Doors and windows (schedule, frames, glass, lintels)', group: 'Ceilings, doors and windows', icon: '⊞',
+  fields: [
+    { k: 'list', label: 'One line each: mark, width x height x how many (add "window" or "louvre")', t: 'txt', def: 'D1 0.9 x 2.1 x 6 door\nD2 1.8 x 2.1 x 2 door\nW1 1.2 x 1.2 x 12 louvre\nW2 0.6 x 0.6 x 4 window' },
+    { k: 'lb', label: 'Lintel width (the wall)', unit: 'mm', t: 'num', def: 150 }, { k: 'lh', label: 'Lintel depth', unit: 'mm', t: 'num', def: 200 },
+    { k: 'bear', label: 'Lintel bearing each side', unit: 'mm', t: 'num', def: 150 },
+    mixField('1:2:4')
+  ],
+  calc(v) {
+    const R = openingRows(v.list), lines = [], work = [];
+    let area = 0, frame = 0, glass = 0, blades = 0, leaves = 0, lint = 0;
+    for (const r of R) {
+      const a = r.w * r.h * r.n; area += a; lint += (r.w + 2 * num(v.bear, 150) / 1000) * r.n;
+      if (r.type === 'door') { frame += (2 * r.h + r.w) * r.n; leaves += (r.w > 1.2 ? 2 : 1) * r.n; }
+      else { frame += 2 * (r.h + r.w) * r.n; if (r.type === 'louvre') blades += Math.ceil(r.h / 0.09) * Math.ceil(r.w / 0.6) * r.n; else glass += a * 0.85; }
+      work.push([r.name, r.n + ' × ' + fm(r.w, 2) + ' × ' + fm(r.h, 2) + ' m ' + r.type + ' — ' + fm(a, 2) + ' m²']);
+    }
+    work.push(['Total opening area', fm(area, 2) + ' m² — take this off block, render and paint areas']);
+    const lv = lint * num(v.lb, 150) / 1000 * num(v.lh, 200) / 1000;
+    work.push(['Lintels', fm(lint, 2) + ' m long in total, ' + fm(lv, 3) + ' m³ of concrete']);
+    if (frame) lines.push({ k: 'frame', name: 'Frames (length round the openings)', unit: 'm', qty: frame, from: this.label });
+    if (leaves) lines.push({ k: 'dleaf', name: 'Door leaves', unit: 'no.', qty: leaves, from: this.label }, { k: 'hinge', name: 'Hinges (3 per leaf)', unit: 'no.', qty: leaves * 3, from: this.label }, { k: 'lock', name: 'Locks or latches', unit: 'no.', qty: R.filter((r) => r.type === 'door').reduce((a, r) => a + r.n, 0), from: this.label });
+    if (glass) lines.push({ k: 'glass', name: 'Glass (about 85% of the window area)', unit: 'm²', qty: glass * 1.05, from: this.label });
+    if (blades) lines.push({ k: 'louvre', name: 'Louvre blades (about 600 mm wide, 90 mm pitch)', unit: 'no.', qty: blades, from: this.label });
+    if (lv) concrete(lines, lv * 1.05, v.mix, this.label + ' — lintels');
+    return { work, lines, area };
+  }
+};
+KINDS.slopedexc = {
+  label: 'Trench or pit with sloped sides', group: 'Foundations', icon: '◿',
+  fields: [
+    { k: 'shape', label: 'Shape', t: 'sel', opts: [['pit', 'Pit (all four sides sloped)'], ['trench', 'Trench (the two long sides sloped)']], def: 'pit' },
+    { k: 'L', label: 'Length at the bottom', unit: 'm', t: 'num', def: 3 }, { k: 'W', label: 'Width at the bottom', unit: 'm', t: 'num', def: 2 }, { k: 'D', label: 'Depth', unit: 'm', t: 'num', def: 1.5 },
+    { k: 's', label: 'Side slope: horizontal for each 1 vertical', t: 'num', def: 1, hint: '0.5 for firm clay, 1 for ordinary soil, 1.5 for sand' },
+    { k: 'n', label: 'How many the same', t: 'num', def: 1 },
+    { k: 'struct', label: 'Volume of what is built in it', unit: 'm³', t: 'num', def: 0 },
+    { k: 'bulk', label: 'Bulking of dug soil', unit: '%', t: 'num', def: 25 }
+  ],
+  calc(v) {
+    const L = num(v.L, 0), W = num(v.W, 0), D = num(v.D, 0), s = num(v.s, 1), n = num(v.n, 1), tr = v.shape === 'trench';
+    const Lt = tr ? L : L + 2 * s * D, Wt = W + 2 * s * D, Lm = tr ? L : L + s * D, Wm = W + s * D;
+    const V = D / 6 * (L * W + 4 * Lm * Wm + Lt * Wt) * n, back = Math.max(V - num(v.struct, 0), 0), bk = 1 + num(v.bulk, 25) / 100;
+    return { work: [['Top of the dig', fm(Lt, 2) + ' × ' + fm(Wt, 2) + ' m'], ['Excavation', fm(V, 2) + ' m³ (' + fm(V / YD3, 1) + ' yd³) — prismoidal formula'], ['Compared with straight sides', '+' + fm(V - L * W * D * n, 2) + ' m³']],
+      lines: [{ k: 'e_exc', name: 'Excavation (in the ground)', unit: 'm³', qty: V, from: this.label, earth: true }, { k: 'e_back', name: 'Backfill with dug material (compacted)', unit: 'm³', qty: back, from: this.label, earth: true }, { k: 'e_spoil', name: 'Surplus soil to cart away (loose)', unit: 'm³', qty: (V - back) * bk, from: this.label, earth: true }] };
+  }
+};
+
 function calcItem(it) {
   const K = KINDS[it.kind]; if (!K) return { work: [], lines: [] };
   const v = {}; K.fields.forEach((f) => { if (f.k) v[f.k] = it.v && it.v[f.k] !== undefined ? it.v[f.k] : f.def; });
@@ -2271,7 +2528,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API; else 
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -2340,7 +2597,10 @@ function mergeDB(local, remote) {
   const ds = {};
   for (const e of (remote.drawings || []).concat(local.drawings || [])) { if (!ds[e.id] || newer(e.updated, ds[e.id].updated)) ds[e.id] = e; }
   const drawings = Object.values(ds).filter(alive);
-  return Object.assign({}, local, { projects, estimates, drawings, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+  const ms = {};
+  for (const e of (remote.measures || []).concat(local.measures || [])) { if (!ms[e.id] || newer(e.updated, ms[e.id].updated)) ms[e.id] = e; }
+  const measures = Object.values(ms).filter(alive);
+  return Object.assign({}, local, { projects, estimates, drawings, measures, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
 }
 async function syncNow(manual) {
   const code = syncCfg().code;
@@ -2351,13 +2611,13 @@ async function syncNow(manual) {
   try {
     load();
     const remote = await sbGet(code);
-    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.deleted || []);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.measures || []) + JSON.stringify(DB.deleted || []);
     const merged = mergeDB(DB, remote);
-    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.deleted || []);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.measures || []) + JSON.stringify(merged.deleted || []);
     DB = merged;
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
-    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], deleted: DB.deleted || [] };
-    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], measures: DB.measures || [], deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.measures || []) !== JSON.stringify(out.measures) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
     syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
     syncSet({ last: new Date().toISOString() });
     if (changedHere && canRerender()) render(); else paintSync();
@@ -2902,6 +3162,7 @@ function render() {
   if (r[0] === 'search') return viewSearch(r.slice(1).join('/'));
   if (r[0] === 'ref') return viewRef(r[1], r[2]);
   if (r[0] === 'm') return viewMCalc(r[1]);
+  if (r[0] === 'log') return viewLog();
   if (r[0] === 'projects') return viewHome();
   if (r[0] === 'settings') return viewSettings();
   if (r[0] === 'p' && proj(r[1])) {
@@ -3452,7 +3713,10 @@ const MANUAL = `
 <p>Type a <b>conversion</b> into search and the answer shows at the top: <i>3000 psi to MPa</i>, <i>5 ft 6 in to mm</i>, <i>5'6"</i>, <i>20 yd3 to m3</i>, <i>90 F to C</i>. A value with no target unit (<i>100 kPa</i>) is shown in all the common units. Type a <b>sum</b> (<i>12 x 3.5 x 0.15</i>) and the result shows.</p>
 <p><b>Search the web</b> at the bottom of the results opens Google, YouTube or picture results in your web browser, with "construction" added so the results stay on topic. It needs an internet connection.</p>
 <p><b>Calculators</b>: scientific calculator, concrete, blocks, rebar, roof and slopes, and shapes. <b>Conversions</b>: the unit converter (enter length × width to get an area, and so on) and imperial ↔ metric tables.</p>
-<p><b>Materials calculators</b> on Home work out the materials for one piece of work (a slab, a block wall, render, a roof) straight away. <b>Add to a materials estimate</b> puts it into a list for a whole job under <b>Materials</b>.</p>
+<p><b>Materials calculators</b> on Home work out the materials for one piece of work straight away: concrete, floor slabs, strip and pad foundations, excavation (with straight or sloped sides), block walls, render and roughcast, screed, tiles, paint, pitched and flat roofs, concrete stairs, gutters and downpipes (with rainwater tank size), ceilings and drywall partitions, chain-link fencing, paving and kerbs, and doors and windows. <b>Add to a materials estimate</b> puts it into a list for a whole job under <b>Materials</b>.</p>
+<p><b>Concrete stairs</b> works out the number and height of risers, the treads and the total going from the floor-to-floor height, checks them against the usual code limits, and gives the concrete, steel and formwork. <b>Gutters, downpipes and rainwater tank</b> sizes the gutters and downpipes for the roof area and rainfall, and, if you ask, the tank for a number of people and dry days. <b>Doors and windows</b> takes one line per opening type (for example <i>D1 0.9 x 2.1 x 6 door</i> or <i>W1 1.2 x 1.2 x 12 louvre</i>) and gives the opening area to take off walls, frames, glass, louvre blades, ironmongery and lintels.</p>
+<p><b>Measure log</b> (on Home under Calculators) keeps measurements taken on site, by school or site. Type sizes in metres, millimetres or feet and inches. Tick one or more and tap <b>Use in a calculator</b>: GIRDER fills in the sizes for you. Ticking several adds them together, for example the lengths of several walls, so only calculators that use a total length or area are offered. The log syncs between devices with everything else.</p>
+<p><b>Send to TALLYMARK</b> (on every materials calculator and materials estimate) sends the materials list to TALLYMARK to be priced. GIRDER shows a link code; in TALLYMARK click <b>From GIRDER</b> in the bill and type that code the first time. Each list arrives as its own section. This needs an internet connection.</p>
 <p><b>Look things up</b> holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
 <p><b>Engineering tools</b> (projects and code calculations, quick design, drawing check, code library) are hidden. Turn them on in Settings → Engineering tools; the sections below on those tools apply once they are shown.</p>
 </div></details>
@@ -4457,7 +4721,7 @@ function guideChecks() {
 
 // ---------------------------------------------------------------- MATERIALS ESTIMATOR
 const M = window.MAT;
-const MGROUPS = ['Foundations', 'Concrete', 'Walls and finishes', 'Roofs'];
+const MGROUPS = ['Foundations', 'Concrete', 'Walls and finishes', 'Roofs', 'Stairs, paving and fencing', 'Ceilings, doors and windows', 'Drainage'];
 const nfm = (x, dp) => (isFinite(x) ? Number(x).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: dp === undefined ? 2 : dp }) : '—');
 const qfmt = (t) => /bags|sheets|pieces|no\.|^m$/.test(t.unit) ? nfm(Math.ceil(t.qty), 0) : nfm(t.qty, t.qty >= 100 ? 0 : 2);
 function estimates() { DB.estimates = DB.estimates || []; return DB.estimates; }
@@ -4498,6 +4762,7 @@ function itemFieldsHtml(it) {
     if (f.show && !f.show(v)) continue;
     if (f.h) { h += '</div><h3>' + esc(f.h) + '</h3><div class="fg">'; continue; }
     const lab = '<span>' + esc(f.label) + (f.unit ? ' <em>(' + esc(f.unit) + ')</em>' : '') + '</span>';
+    if (f.t === 'txt') { h += '</div><label class="f">' + lab + '<textarea data-f="' + f.k + '" rows="6" style="font-family:Consolas,monospace">' + esc(v[f.k]) + '</textarea></label><div class="fg">'; continue; }
     if (f.t === 'sel') h += '<label class="f">' + lab + '<select data-f="' + f.k + '">' + f.opts.map(([o, l]) => '<option value="' + esc(o) + '"' + (String(v[f.k]) === String(o) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
     else h += '<label class="f">' + lab + '<input data-f="' + f.k + '" inputmode="decimal" value="' + esc(v[f.k]) + '"' + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + '></label>';
   }
@@ -4542,9 +4807,10 @@ function viewEstimate(E1) {
       '<table class="mtable"><tr><th>Material</th><th>Quantity</th><th>Unit</th><th>Rate</th><th>Amount</th></tr>' + mats.map(row).join('') +
       (earth.length ? '<tr class="hd"><td colspan="5">Earthworks</td></tr>' + earth.map(row).join('') : '') +
       (priced ? '<tr><td colspan="4"><b>Total of priced items</b></td><td class="v" style="font-size:16px">J$' + nfm(sum, 0) + '</td></tr>' : '') + '</table>' +
-      '<div class="row" style="padding:12px 16px"><button class="btn" id="mcsv">Export for TALLYMARK (CSV)</button><button class="btn sec" id="mprint">Print</button><button class="btn light" id="mshare">Send to a supplier</button></div></div>';
+      '<div class="row" style="padding:12px 16px"><button class="btn" id="mtm">Send to TALLYMARK</button><button class="btn light" id="mcsv">Export CSV</button><button class="btn sec" id="mprint">Print</button><button class="btn light" id="mshare">Send to a supplier</button></div></div>';
     document.querySelectorAll('[data-rate]').forEach((el) => { el.onchange = () => { const v = el.value.trim(); if (v === '') delete E1.rates[el.dataset.rate]; else E1.rates[el.dataset.rate] = v; estSave(E1); paintTotals(); }; });
     if (!T.length) return;
+    $('#mtm').onclick = () => sendToTallymark(E1.name || 'Materials estimate', T);
     $('#mcsv').onclick = () => {
       const rows = [['Item', 'Unit', 'Quantity', 'From']].concat(T.map((t) => [t.name, t.unit.replace(/ \(.*\)/, '').replace('bags', 'bags'), /bags|sheets|pieces|no\./.test(t.unit) ? Math.ceil(t.qty) : Math.round(t.qty * 100) / 100, t.from.join('; ')]));
       download((E1.name || 'Materials').replace(/[^\w\- ]+/g, '') + ' - materials.csv', rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv');
@@ -5608,7 +5874,7 @@ function viewDrawingReport(id) {
 // ---------------------------------------------------------------- CONSTRUCTION REFERENCE LIBRARY
 // [id, category, title, search words, body html]. Rules of thumb for site use; the drawings,
 // specification and engineer govern on a real job.
-const REF_CATS = ['Concrete', 'Steel and rebar', 'Blocks, mortar and render', 'Roofs and timber', 'Earthworks and drainage', 'Finishes', 'Weights and sizes', 'Contracts and site', 'Words and meanings'];
+const REF_CATS = ['Concrete', 'Steel and rebar', 'Blocks, mortar and render', 'Roofs and timber', 'Earthworks and drainage', 'Finishes', 'Electrical and plumbing', 'Doors, windows and glass', 'Weights and sizes', 'Contracts and site', 'Words and meanings'];
 const REF = [
   // ---- Concrete
   ['mixes', 'Concrete', 'Concrete mix ratios and what they are for', 'mix ratio 1:2:4 1:1.5:3 1:3:6 cement sand stone nominal mix grade strength blinding', '<table><tr><th>Mix (cement : sand : stone)</th><th>About</th><th>Use</th></tr><tr><td>1 : 1.5 : 3</td><td>25 MPa (3500 psi)</td><td>Columns, beams, suspended slabs, water tanks</td></tr><tr><td>1 : 2 : 4</td><td>20 MPa (3000 psi)</td><td>Footings, ground beams, floor slabs, lintels</td></tr><tr><td>1 : 3 : 6</td><td>10 MPa (1500 psi)</td><td>Blinding under footings, mass fill</td></tr></table><p>Strengths are typical for a well-made site mix with good materials and little water. Ready-mix is ordered by strength (for example 3000 psi), not by ratio. Use the <b>Concrete</b> calculator for bags of cement, sand and stone.</p>'],
@@ -5683,7 +5949,30 @@ const REF = [
   ['g_boq', 'Words and meanings', 'BOQ (bill of quantities)', 'boq bill of quantities bq measured items rates', '<p>A list of every item of work, measured to standard rules, with quantities. Contractors price it with rates; it then becomes the basis for valuing work done and variations.</p>'],
   ['g_screed', 'Words and meanings', 'Plinth and apron', 'plinth apron skirting', '<p>A <b>plinth</b> is the base course of a wall just above ground, often thicker or rendered differently. An <b>apron</b> is a paved strip around a building that throws rain water away from the foundations.</p>'],
   ['g_grout', 'Words and meanings', 'Grout', 'grout grouting baseplate', '<p>A fluid cement mix used to fill gaps: block cores, under steel baseplates, around bolts and between tiles.</p>'],
-  ['g_cjoint', 'Words and meanings', 'Construction, control and expansion joints', 'construction joint control joint expansion joint movement joint', '<p>A <b>construction joint</b> is where one pour stops and the next starts, placed where the engineer allows. <b>Control joints</b> are planned weak lines (sawn or formed) so shrinkage cracks happen there neatly. <b>Expansion joints</b> are full gaps filled with flexible material to let parts of a building move.</p>']
+  ['g_cjoint', 'Words and meanings', 'Construction, control and expansion joints', 'construction joint control joint expansion joint movement joint', '<p>A <b>construction joint</b> is where one pour stops and the next starts, placed where the engineer allows. <b>Control joints</b> are planned weak lines (sawn or formed) so shrinkage cracks happen there neatly. <b>Expansion joints</b> are full gaps filled with flexible material to let parts of a building move.</p>'],  // ---- Electrical and plumbing
+  ['wire', 'Electrical and plumbing', 'Wire sizes and breakers', 'wire size cable awg mm2 breaker amps circuit 14 12 10 gauge electrical', '<table><tr><th>Copper wire</th><th>About</th><th>Breaker</th><th>Usual use</th></tr><tr><td>14 AWG</td><td>2.1 mm²</td><td>15 A</td><td>Lighting</td></tr><tr><td>12 AWG</td><td>3.3 mm²</td><td>20 A</td><td>General sockets, kitchen sockets</td></tr><tr><td>10 AWG</td><td>5.3 mm²</td><td>30 A</td><td>Water heater, AC unit, dryer (220 V)</td></tr><tr><td>8 AWG</td><td>8.4 mm²</td><td>40–50 A</td><td>Stove, large AC</td></tr><tr><td>6 AWG</td><td>13.3 mm²</td><td>55–65 A</td><td>Sub-panels, feeders</td></tr></table><p>Typical for THHN copper in conduit under the NEC, which Jamaican practice follows. The breaker protects the wire, so never put a bigger breaker on a smaller wire. Long runs need a size up to keep voltage drop under about 3%. Jamaican supply is 110/220 V at 50 Hz. New installations must be inspected by the Government Electrical Inspectorate before JPS connects them.</p>'],
+  ['conduit', 'Electrical and plumbing', 'Conduit fill and outlet heights', 'conduit fill how many wires pipe 1/2 3/4 inch outlet height switch height socket', '<p>Rough conduit fill for THHN wire: <b>½ in</b> takes up to about 9 × 12 AWG or 12 × 14 AWG; <b>¾ in</b> about 16 × 12 AWG; <b>1 in</b> about 26 × 12 AWG. Fewer wires is easier to pull and runs cooler.</p><p>Usual heights to centre: switches 1.2 m (48 in), sockets 300–450 mm (12–18 in), kitchen counter sockets 1.1 m (42 in), sockets in classrooms often 300 mm or as the drawings show.</p>'],
+  ['pipes', 'Electrical and plumbing', 'Plumbing pipe sizes', 'pipe size plumbing water supply drain waste vent pvc 1/2 3/4 1 1/2 2 3 4 inch wc toilet basin sink shower', '<table><tr><th>Fixture</th><th>Water supply</th><th>Drain (waste)</th></tr><tr><td>Basin (wash hand)</td><td>½ in</td><td>1¼–1½ in</td></tr><tr><td>Kitchen sink</td><td>½ in</td><td>1½ in</td></tr><tr><td>Shower</td><td>½ in</td><td>2 in</td></tr><tr><td>WC (toilet)</td><td>½ in</td><td>3 in min., 4 in usual</td></tr><tr><td>Urinal</td><td>½–¾ in</td><td>2 in</td></tr><tr><td>Floor drain</td><td>—</td><td>2–3 in</td></tr></table><p>Water mains inside a building are usually ¾ to 1 in; school toilet blocks with many fixtures need bigger. The building drain and sewer are 4 in (100 mm) at least, 6 in for large blocks. Vents 1¼ to 2 in. Every fixture needs a trap (water seal 50–100 mm), and clean-outs go at changes of direction and about every 30 m (100 ft) of drain.</p>'],
+  ['pvc', 'Electrical and plumbing', 'PVC pipe: pressure and drain types', 'pvc schedule 40 sdr class pressure pipe drain pipe solvent cement glue', '<p><b>Schedule 40</b> PVC is used for drains, waste and vents and for many water lines. Pressure water pipe is also sold by <b>SDR</b> or class (SDR 21 ≈ 200 psi, SDR 26 ≈ 160 psi). Use the right primer and solvent cement, cut square and deburr, and let joints cure before testing. Protect PVC from sunlight or paint it; bury water pipes at least 450 mm (18 in) under driveways and 300 mm elsewhere.</p>'],
+  ['septic', 'Electrical and plumbing', 'Testing water and drain pipes', 'pressure test water pipe drain test leak test plumbing inspection', '<p><b>Water lines</b>: test at 1.5 times working pressure (commonly about 150 psi) for at least 15 minutes with no drop, before they are covered. <b>Drains</b>: fill with water to at least 3 m (10 ft) head or the top of the stack and check for 15 minutes with no fall in level. Record each test.</p>'],
+  // ---- Doors, windows and glass
+  ['glass', 'Doors, windows and glass', 'Glass thickness and safety glass', 'glass thickness tempered laminated safety glass 3mm 5mm 6mm hazard', '<p>Ordinary glass: 3 mm (⅛ in) for small panes, 5–6 mm (³⁄₁₆–¼ in) for most windows, thicker for big panes. <b>Safety glass</b> (tempered or laminated) is needed in doors, side panels next to doors, panes low to the floor (bottom edge under about 450 mm / 18 in) and other places people may fall against — in schools this covers many locations. Tempered glass cannot be cut after it is made.</p>'],
+  ['louvres', 'Doors, windows and glass', 'Louvre windows', 'louvre louver window blades glass aluminium jalousie', '<p>Louvre (jalousie) windows use blades about 100 mm (4 in) wide set in operator frames, so the height of a window is a multiple of about 90 mm per blade. Glass or aluminium blades are common in schools for ventilation. They let in rain under hurricane winds, so pair them with shutters or burglar bars and storm protection where needed.</p>'],
+  ['doors', 'Doors, windows and glass', 'Door sizes', 'door sizes width height classroom door accessible 900 mm 36 inch 2100', '<p>Common door leaves: 762 mm (30 in), 813 mm (32 in) and <b>914 mm (36 in)</b> wide by 2032–2134 mm (6\'-8" to 7\'-0") high. Classrooms and accessible routes need at least about 815 mm (32 in) clear opening, so a 36 in door is the usual choice; doors from rooms with many people should open outward toward the exit. Rough opening for a pre-hung door is about 50 mm (2 in) wider and 25–50 mm higher than the door.</p>'],
+  ['shutters', 'Doors, windows and glass', 'Hurricane protection for openings', 'hurricane shutters storm panels window protection impact', '<p>Openings are the weak points in a storm: once a window or door fails, wind pressure inside the building can lift the roof. Use rated storm shutters or panels, impact-rated windows, or at least plywood (16 mm / ⅝ in or thicker) pre-cut and pre-drilled with fixings set in the wall. Doors should have three hinges and a deadbolt; double doors need bolts top and bottom on the fixed leaf.</p>'],
+  // ---- Timber spans
+  ['spans', 'Roofs and timber', 'Timber spans (rule of thumb)', 'span joist rafter how far can span 2x6 2x8 2x10 timber floor joist', '<p>Rules of thumb for pine on its edge, for planning only:</p><table><tr><th>Size</th><th>Floor joists at 400 mm (16 in)</th><th>Rafters for a light metal roof at 600 mm (24 in)</th></tr><tr><td>2 × 4</td><td>—</td><td>up to about 2.4 m (8 ft)</td></tr><tr><td>2 × 6</td><td>up to about 2.1 m (7 ft)</td><td>up to about 3.6 m (12 ft)</td></tr><tr><td>2 × 8</td><td>up to about 3.2 m (10½ ft)</td><td>up to about 4.5 m (15 ft)</td></tr><tr><td>2 × 10</td><td>up to about 4.4 m (14½ ft)</td><td>—</td></tr><tr><td>2 × 12</td><td>up to about 5.6 m (18½ ft)</td><td>—</td></tr></table><p>Joist rule: depth in inches = span in feet ÷ 2 + 2. Spans are measured on plan between supports. Wet, knotty or lower-grade timber spans less, and heavy loads (water tanks, ceilings with services) need the engineer.</p>'],
+  // ---- More words
+  ['g_chair', 'Words and meanings', 'Chairs and spacers', 'chair spacer cover block bar chair', '<p><b>Spacers</b> (cover blocks) hold bars off the formwork or ground to give the right cover. <b>Chairs</b> hold the top mat of steel up at the right height in slabs and footings.</p>'],
+  ['g_cantilever', 'Words and meanings', 'Cantilever', 'cantilever overhang balcony canopy', '<p>A beam or slab fixed at one end only, like a balcony or canopy. Its main steel is at the <b>top</b>, the opposite of a normal beam, and its props must stay in until the engineer allows.</p>'],
+  ['g_coping', 'Words and meanings', 'Coping, sill and threshold', 'coping sill threshold drip', '<p><b>Coping</b>: the capping on top of a parapet or boundary wall, sloped to shed water. <b>Sill</b>: the ledge at the bottom of a window opening, sloped outward with a drip groove underneath. <b>Threshold</b>: the strip under a door.</p>'],
+  ['g_batter', 'Words and meanings', 'Batter', 'batter slope sides excavation', '<p>A slope given to the sides of an excavation or embankment so it does not collapse, written as horizontal : vertical (for example 1 : 1). See the <b>Trench or pit with sloped sides</b> calculator.</p>'],
+  ['g_soakaway', 'Words and meanings', 'Soakaway', 'soakaway soak pit absorption pit drainage', '<p>A pit filled with stone (or a perforated chamber) that lets rainwater or treated effluent soak into the ground. It needs ground that drains and should be well away from buildings and wells.</p>'],
+  ['g_going', 'Words and meanings', 'Rise, going, waist and nosing (stairs)', 'rise riser going tread waist nosing stairs', '<p><b>Rise</b>: height of one step. <b>Going</b> (tread): depth of one step on plan. <b>Waist</b>: the thickness of the sloping concrete slab under the steps. <b>Nosing</b>: the front edge of a tread. See the <b>Concrete stairs</b> calculator.</p>'],
+  ['g_plumb', 'Words and meanings', 'Plumb, level and square', 'plumb level square spirit level line', '<p><b>Plumb</b>: truly vertical, checked with a spirit level or plumb bob. <b>Level</b>: truly horizontal. <b>Square</b>: at 90°, checked with a square or the 3-4-5 rule.</p>'],
+  ['g_bond', 'Words and meanings', 'Bond (blockwork)', 'bond stretcher bond half bond blockwork pattern', '<p>The pattern blocks are laid in. <b>Stretcher (half) bond</b>, with each block over the joint below, is normal for blockwork; corners and junctions must be bonded or tied together, not just butted.</p>'],
+  ['g_weep', 'Words and meanings', 'Weep holes', 'weep holes retaining wall drain holes', '<p>Small drain holes near the bottom of retaining walls and cavity walls that let trapped water out, so pressure does not build up behind the wall.</p>'],
+  ['g_tieback', 'Words and meanings', 'Slab on grade and suspended slab', 'slab on grade ground slab suspended slab', '<p>A <b>slab on grade</b> (ground slab) sits on compacted fill and carries little bending. A <b>suspended slab</b> spans between beams or walls and needs designed steel and props until it is strong enough.</p>']
 ];
 
 // ---------------------------------------------------------------- HOME, SEARCH AND LOOK-UP
@@ -5698,6 +5987,7 @@ function hubTools() {
     ['#/calc/rebar', '⫼', 'Rebar', 'Bars, cut lengths and weight for a member', 'rebar steel bars weight cut length bar schedule slab beam column footing lintel', 'Calculators'],
     ['#/calc/roof', '⌂', 'Roof & slopes', 'Pitch, angle, slope length, roof area', 'roof pitch slope angle degrees rise run rafter length area', 'Calculators'],
     ['#/calc/shapes', '◯', 'Shapes', 'Areas and volumes of any shape', 'area volume circle triangle trapezium cylinder cone shape', 'Calculators'],
+    ['#/log', '📏', 'Measure log', 'Site measurements that fill in the calculators', 'measure measurements log site dimensions room sizes tape', 'Calculators'],
     ['#/calc/units', '⇄', 'Unit converter', 'Length, area, volume, weight, pressure and more', 'convert conversion units length area volume weight pressure psi mpa feet metres inches', 'Conversions'],
     ['#/calc/table', '⇅', 'Imperial ↔ metric tables', 'Fractions, common sizes and bars at a glance', 'imperial metric table fractions inches mm', 'Conversions']
   ];
@@ -5883,8 +6173,9 @@ function viewMCalc(kind) {
     const r = M.calcItem(it), tot = M.totals([it], 42.5);
     $('#mcr').innerHTML = '<h2>Materials</h2>' + (tot.length ? '<table>' + tot.map((t) => '<tr><td>' + esc(t.name) + '</td><td style="text-align:right"><b>' + qfmt(t) + '</b> ' + esc(t.unit) + '</td></tr>').join('') + '</table>' : '<p class="muted">Enter the sizes.</p>') +
       '<h3>Working</h3><div class="mwork">' + r.work.map(([a, b]) => '<div><span>' + esc(a) + '</span> ' + esc(b) + '</div>').join('') + '</div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn sec sm" id="mcadd">Add to a materials estimate</button><button class="btn light sm" id="mcsh">Share</button><button class="btn light sm" id="mcrs">Reset</button></div>';
+      '<div class="row" style="margin-top:10px"><button class="btn sec sm" id="mcadd">Add to a materials estimate</button><button class="btn sm" id="mctm">Send to TALLYMARK</button><button class="btn light sm" id="mcsh">Share</button><button class="btn light sm" id="mcrs">Reset</button></div>';
     $('#mcadd').onclick = () => mcAdd(it);
+    $('#mctm').onclick = () => sendToTallymark(K.label.split(' (')[0], tot);
     $('#mcsh').onclick = async () => { const t = K.label + '\n' + tot.map((x) => x.name + ': ' + qfmt(x) + ' ' + x.unit).join('\n'); try { if (navigator.share) await navigator.share({ title: 'GIRDER', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch (e) { /* cancelled */ } };
     $('#mcrs').onclick = () => { const s = mcState(); delete s[kind]; try { localStorage.setItem('girder.mcalc', JSON.stringify(s)); } catch (e) { /* ignore */ } viewMCalc(kind); };
   };
@@ -5907,6 +6198,112 @@ function mcAdd(it) {
   bg.querySelector('[data-n]').onclick = () => bg.remove();
   bg.querySelector('[data-new]').onclick = () => { bg.remove(); const e = { id: uid(), name: 'Materials estimate ' + (list.length + 1), projectId: '', bag: 42.5, items: [], rates: {}, created: now, updated: now }; list.push(e); addTo(e); };
   bg.querySelectorAll('[data-ee]').forEach((b) => { b.onclick = () => { bg.remove(); addTo(list.find((e) => e.id === b.dataset.ee)); }; });
+}
+
+// ---------------------------------------------------------------- send quantities to TALLYMARK
+// GIRDER puts the materials list in a cloud "outbox" under a link code; TALLYMARK's
+// "From GIRDER" reads it with the same code and adds each send as a section to price.
+function tmCode() {
+  let c = ''; try { c = localStorage.getItem('girder.tmcode') || ''; } catch (e) { /* ignore */ }
+  if (!c) { c = syncCfg().code || newSyncCode(); try { localStorage.setItem('girder.tmcode', c); } catch (e) { /* ignore */ } }
+  return c;
+}
+async function outboxGet(code) {
+  const r = await fetch(SB_URL + '/rest/v1/' + SB_TABLE + '?select=data&code=eq.' + encodeURIComponent('girder-out:' + code), { headers: { apikey: SB_KEY, Accept: 'application/json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error('cloud ' + r.status); const a = await r.json(); return (a && a[0] && a[0].data) || { app: 'GIRDER', items: [] };
+}
+async function outboxPut(code, data) {
+  const r = await fetch(SB_URL + '/rest/v1/' + SB_TABLE + '?on_conflict=code', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ code: 'girder-out:' + code, data, updated_at: new Date().toISOString() }]) });
+  if (!r.ok) throw new Error('cloud ' + r.status);
+}
+const tmUnit = (u) => /^bags/.test(u) ? 'bag' : u.replace(' (one use)', '').replace('³', '3').replace('²', '2');
+async function sendToTallymark(title, totals) {
+  const lines = totals.filter((t) => t.qty > 0).map((t) => ({ desc: t.name, unit: tmUnit(t.unit), qty: /bags|sheets|pieces|no\.|rolls|sets/.test(t.unit) ? Math.ceil(t.qty) : Math.round(t.qty * 100) / 100 }));
+  if (!lines.length) { toast('Nothing to send yet'); return; }
+  const code = tmCode();
+  try {
+    toast('Sending…');
+    const box = await outboxGet(code); box.app = 'GIRDER'; box.items = (box.items || []).slice(-49);
+    box.items.push({ id: uid(), at: new Date().toISOString(), title, from: DB.settings.name || '', lines });
+    await outboxPut(code, box);
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal"><h2>Sent to TALLYMARK</h2><p><b>' + esc(title) + '</b> — ' + lines.length + ' line' + (lines.length > 1 ? 's' : '') + ' are waiting in TALLYMARK.</p><p>In TALLYMARK open the estimate, go to the bills and tap <b>From GIRDER</b>. The first time it asks for this link code:</p><div class="tmcode">' + esc(code) + '</div><p class="muted">Each send arrives as its own section, ready to price.</p><button class="btn" data-ok>OK</button></div>';
+    document.body.appendChild(bg); bg.querySelector('[data-ok]').onclick = () => bg.remove();
+  } catch (e) { toast('Could not reach the cloud. Check the internet connection.'); }
+}
+
+// ---------------------------------------------------------------- measure log
+// Measurements taken on site, fed into the materials calculators.
+const measures = () => (DB.measures = DB.measures || []);
+const MEAS = { // [length, width, height/depth, count] field keys; A = area field (length × width)
+  concrete: ['L', 'W', 'D', 'n'], slabgrade: ['L', 'W'], strip: ['Lt'], pad: ['B', 'Lf', 'D'], excav: ['L', 'W', 'D'], walls: ['L', null, 'H'], render: ['L', null, 'H'],
+  screed: 'A', tiles: 'A', paint: 'A', roof: ['L', 'W'], flatroof: ['L', 'W'], stairs: [null, 'W', 'H', 'n'], gutters: ['L', 'W'], ceiling: ['L', 'W', 'H', 'n'],
+  fence: ['L', null, 'H'], paving: ['L', 'W'], openings: 'list', slopedexc: ['L', 'W', 'D', 'n']
+};
+const SUMMABLE = { strip: 1, walls: 1, render: 1, fence: 1, screed: 1, tiles: 1, paint: 1, openings: 1 };
+function logDim(s) {
+  s = String(s || '').trim(); if (!s) return null;
+  let m = s.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft)\s*-?\s*(\d+(?:\.\d+)?)?(?:\s+(\d+)\/(\d+))?\s*(?:"|in)?$/i); if (m) return (+m[1] * 12 + (+m[2] || 0) + (m[3] ? m[3] / m[4] : 0)) * 0.0254;
+  m = s.match(/^(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*(?:"|in)$/i); if (m) return (+m[1] + (m[2] ? m[2] / m[3] : 0)) * 0.0254;
+  m = s.match(/^(\d+(?:\.\d+)?)\s*mm$/i); if (m) return +m[1] / 1000;
+  m = s.match(/^(\d+(?:\.\d+)?)\s*m?$/i); if (m) return +m[1] > 30 ? +m[1] / 1000 : +m[1];
+  return NaN;
+}
+const dimTxt = (m) => m == null ? '' : fmLen(m);
+function fmLen(m) { const inch = m / 0.0254, ft = Math.floor(inch / 12 + 1e-9), i = Math.round((inch - ft * 12) * 4) / 4; return nice(m, 4) + ' m (' + (i === 12 ? (ft + 1) + "'-0\"" : ft + "'-" + i + '"') + ')'; }
+function viewLog() {
+  const list = measures();
+  const sites = Array.from(new Set(list.map((x) => x.site).filter(Boolean))).sort();
+  const st = (() => { try { return JSON.parse(sessionStorage.getItem('girder.logf')) || {}; } catch (e) { return {}; } })();
+  const sel = new Set(st.sel || []), site = st.site || '';
+  const shown = list.filter((x) => !site || x.site === site).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  shell('calc', '<div class="muted"><a href="#/">Home</a></div><h1>Measure log</h1>' +
+    '<div class="card"><h2>Add a measurement</h2><div class="fg">' +
+    '<label class="f"><span>School or site</span><input id="lsite" list="lsites" value="' + esc(st.lastSite || '') + '" placeholder="e.g. Grants High"><datalist id="lsites">' + sites.map((s) => '<option value="' + esc(s) + '">').join('') + '</datalist></label>' +
+    '<label class="f"><span>What it is</span><input id="lname" placeholder="e.g. Classroom 3 floor"></label>' +
+    '<label class="f"><span>Length</span><input id="lL" placeholder="m, mm or 12\'6&quot;"></label><label class="f"><span>Width</span><input id="lW" placeholder="optional"></label>' +
+    '<label class="f"><span>Height or depth</span><input id="lH" placeholder="optional"></label><label class="f"><span>How many</span><input id="ln" inputmode="decimal" value="1"></label>' +
+    '<label class="f"><span>Note</span><input id="lnote" placeholder="optional"></label></div><button class="btn" id="ladd">Add to the log</button>' +
+    info('How to type sizes', '<p>Type metres (3.6), millimetres (3600 or 3600mm) or feet and inches (12\'6", 12 ft 6 in, 150"). Numbers over 30 are taken as millimetres. Tick measurements below and tap <b>Use in a calculator</b> to fill the sizes in for you.</p>') + '</div>' +
+    '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Measurements</h2><select id="lsf"><option value="">All sites</option>' + sites.map((s) => '<option' + (s === site ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' +
+    (shown.length ? '<div class="lrows">' + shown.map((x) => '<label class="lrow"><input type="checkbox" data-sel="' + x.id + '"' + (sel.has(x.id) ? ' checked' : '') + '><div><b>' + esc(x.name || 'Measurement') + '</b>' + (x.n > 1 ? ' × ' + x.n : '') + '<div class="muted">' + esc([x.site, x.L != null ? 'L ' + dimTxt(x.L) : '', x.W != null ? 'W ' + dimTxt(x.W) : '', x.H != null ? 'H ' + dimTxt(x.H) : '', x.L != null && x.W != null ? 'area ' + nice(x.L * x.W * (x.n || 1), 4) + ' m²' : '', x.note].filter(Boolean).join(' · ')) + '</div></div><button class="x" data-del="' + x.id + '" title="Delete">✕</button></label>').join('') + '</div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn sec" id="luse">Use in a calculator (' + sel.size + ' ticked)</button><button class="btn light" id="lshare">Share the list</button></div>' : '<p class="muted">No measurements yet.</p>') + '</div>');
+  const keep = (o) => { try { sessionStorage.setItem('girder.logf', JSON.stringify(Object.assign(st, o))); } catch (e) { /* ignore */ } };
+  $('#lsf').onchange = (e) => { keep({ site: e.target.value }); viewLog(); };
+  $('#ladd').onclick = () => {
+    const vals = ['L', 'W', 'H'].map((k) => logDim($('#l' + k).value));
+    if (vals.some((v) => Number.isNaN(v))) { toast('A size could not be read — try 3.6, 3600 or 12\'6"'); return; }
+    if (vals.every((v) => v == null)) { toast('Enter at least one size'); return; }
+    const now = new Date().toISOString(), s = $('#lsite').value.trim();
+    measures().push({ id: uid(), site: s, name: $('#lname').value.trim(), L: vals[0], W: vals[1], H: vals[2], n: parseFloat($('#ln').value) || 1, note: $('#lnote').value.trim(), created: now, updated: now });
+    save(); keep({ lastSite: s }); toast('Added'); viewLog();
+  };
+  document.querySelectorAll('[data-sel]').forEach((c) => { c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); keep({ sel: [...sel] }); $('#luse').textContent = 'Use in a calculator (' + sel.size + ' ticked)'; }; });
+  document.querySelectorAll('[data-del]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); const x = list.find((y) => y.id === b.dataset.del); confirmBox('Delete <b>' + esc(x.name || 'this measurement') + '</b>?', 'Delete', () => { DB.measures = list.filter((y) => y !== x); DB.deleted = DB.deleted || []; DB.deleted.push({ id: x.id, at: new Date().toISOString() }); sel.delete(x.id); keep({ sel: [...sel] }); save(); viewLog(); }); }; });
+  if ($('#lshare')) $('#lshare').onclick = async () => { const t = 'Measurements' + (site ? ' — ' + site : '') + '\n' + shown.map((x) => '• ' + (x.name || 'Measurement') + (x.n > 1 ? ' × ' + x.n : '') + ': ' + ['L', 'W', 'H'].filter((k) => x[k] != null).map((k) => k + ' ' + dimTxt(x[k])).join(', ')).join('\n'); try { if (navigator.share) await navigator.share({ title: 'GIRDER', text: t }); else { await navigator.clipboard.writeText(t); toast('Copied'); } } catch (e) { /* cancelled */ } };
+  if ($('#luse')) $('#luse').onclick = () => {
+    const picked = list.filter((x) => sel.has(x.id)); if (!picked.length) { toast('Tick one or more measurements first'); return; }
+    const kinds = Object.entries(M.KINDS).filter(([k]) => MEAS[k] && (picked.length === 1 || SUMMABLE[k]));
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal" style="max-height:85vh;overflow:auto"><h2>Use ' + (picked.length > 1 ? picked.length + ' measurements' : '"' + esc(picked[0].name || 'measurement') + '"') + ' in…</h2>' + (picked.length > 1 ? '<p class="muted">Several measurements are added together, so only calculators that use a total length or area are listed.</p>' : '') + '<div style="display:flex;flex-direction:column;gap:6px;margin:10px 0">' + kinds.map(([k, K]) => '<button class="btn light" data-k="' + k + '" style="justify-content:flex-start">' + esc(K.icon + ' ' + K.label) + '</button>').join('') + '</div><button class="btn light" data-n>Cancel</button></div>';
+    document.body.appendChild(bg); bg.querySelector('[data-n]').onclick = () => bg.remove();
+    bg.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { bg.remove(); logToCalc(b.dataset.k, picked); }; });
+  };
+}
+function logToCalc(kind, picked) {
+  const map = MEAS[kind], v = {}, r3 = (x) => String(Math.round(x * 1000) / 1000), area = (x) => (x.L || 0) * (x.W != null ? x.W : (x.H || 0)) * (x.n || 1);
+  if (map === 'A') { v.A = r3(picked.reduce((a, x) => a + area(x), 0)); if (kind === 'render') v.mode = 'area'; }
+  else if (map === 'list') v.list = picked.map((x, i) => (x.name || 'O' + (i + 1)).replace(/\s+/g, '-') + ' ' + r3(x.L || 0) + ' x ' + r3(x.H != null ? x.H : x.W || 0) + ' x ' + (x.n || 1) + (/win|louv/i.test(x.name || '') ? (/louv/i.test(x.name) ? ' louvre' : ' window') : ' door')).join('\n');
+  else {
+    const [kL, kW, kH, kN] = map, one = picked[0];
+    if (kL) v[kL] = r3(picked.length > 1 ? picked.reduce((a, x) => a + (x.L || 0) * (x.n || 1), 0) : (one.L || 0));
+    if (kW && one.W != null) v[kW] = r3(one.W);
+    if (kH && one.H != null) v[kH] = r3(one.H);
+    if (kN && picked.length === 1 && one.n > 1) v[kN] = String(one.n);
+    if (kind === 'render' || kind === 'walls') v.mode = 'walls';
+  }
+  const s = mcState(); s[kind] = Object.assign({}, s[kind] || {}, v); try { localStorage.setItem('girder.mcalc', JSON.stringify(s)); } catch (e) { /* ignore */ }
+  toast('Sizes filled in — check them'); go('#/m/' + kind);
 }
 
 // ---------------------------------------------------------------- start

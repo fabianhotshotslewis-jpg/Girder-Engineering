@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------- MATERIALS ESTIMATOR
 const M = window.MAT;
-const MGROUPS = ['Foundations', 'Concrete', 'Walls and finishes', 'Roofs'];
+const MGROUPS = ['Foundations', 'Concrete', 'Walls and finishes', 'Roofs', 'Stairs, paving and fencing', 'Ceilings, doors and windows', 'Drainage'];
 const nfm = (x, dp) => (isFinite(x) ? Number(x).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: dp === undefined ? 2 : dp }) : '—');
 const qfmt = (t) => /bags|sheets|pieces|no\.|^m$/.test(t.unit) ? nfm(Math.ceil(t.qty), 0) : nfm(t.qty, t.qty >= 100 ? 0 : 2);
 function estimates() { DB.estimates = DB.estimates || []; return DB.estimates; }
@@ -41,6 +41,7 @@ function itemFieldsHtml(it) {
     if (f.show && !f.show(v)) continue;
     if (f.h) { h += '</div><h3>' + esc(f.h) + '</h3><div class="fg">'; continue; }
     const lab = '<span>' + esc(f.label) + (f.unit ? ' <em>(' + esc(f.unit) + ')</em>' : '') + '</span>';
+    if (f.t === 'txt') { h += '</div><label class="f">' + lab + '<textarea data-f="' + f.k + '" rows="6" style="font-family:Consolas,monospace">' + esc(v[f.k]) + '</textarea></label><div class="fg">'; continue; }
     if (f.t === 'sel') h += '<label class="f">' + lab + '<select data-f="' + f.k + '">' + f.opts.map(([o, l]) => '<option value="' + esc(o) + '"' + (String(v[f.k]) === String(o) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
     else h += '<label class="f">' + lab + '<input data-f="' + f.k + '" inputmode="decimal" value="' + esc(v[f.k]) + '"' + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + '></label>';
   }
@@ -85,9 +86,10 @@ function viewEstimate(E1) {
       '<table class="mtable"><tr><th>Material</th><th>Quantity</th><th>Unit</th><th>Rate</th><th>Amount</th></tr>' + mats.map(row).join('') +
       (earth.length ? '<tr class="hd"><td colspan="5">Earthworks</td></tr>' + earth.map(row).join('') : '') +
       (priced ? '<tr><td colspan="4"><b>Total of priced items</b></td><td class="v" style="font-size:16px">J$' + nfm(sum, 0) + '</td></tr>' : '') + '</table>' +
-      '<div class="row" style="padding:12px 16px"><button class="btn" id="mcsv">Export for TALLYMARK (CSV)</button><button class="btn sec" id="mprint">Print</button><button class="btn light" id="mshare">Send to a supplier</button></div></div>';
+      '<div class="row" style="padding:12px 16px"><button class="btn" id="mtm">Send to TALLYMARK</button><button class="btn light" id="mcsv">Export CSV</button><button class="btn sec" id="mprint">Print</button><button class="btn light" id="mshare">Send to a supplier</button></div></div>';
     document.querySelectorAll('[data-rate]').forEach((el) => { el.onchange = () => { const v = el.value.trim(); if (v === '') delete E1.rates[el.dataset.rate]; else E1.rates[el.dataset.rate] = v; estSave(E1); paintTotals(); }; });
     if (!T.length) return;
+    $('#mtm').onclick = () => sendToTallymark(E1.name || 'Materials estimate', T);
     $('#mcsv').onclick = () => {
       const rows = [['Item', 'Unit', 'Quantity', 'From']].concat(T.map((t) => [t.name, t.unit.replace(/ \(.*\)/, '').replace('bags', 'bags'), /bags|sheets|pieces|no\./.test(t.unit) ? Math.ceil(t.qty) : Math.round(t.qty * 100) / 100, t.from.join('; ')]));
       download((E1.name || 'Materials').replace(/[^\w\- ]+/g, '') + ' - materials.csv', rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n'), 'text/csv');
