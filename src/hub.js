@@ -193,6 +193,7 @@ function viewSearch(raw) {
   let h = '<h1>Search</h1>' + searchBox(q);
   if (ans) h += '<div class="card hans"><div class="muted">' + esc(ans.title) + '</div>' + ans.lines.map((l, i) => '<div class="' + (i ? 'hal' : 'ha1') + '">' + esc(l) + '</div>').join('') + '<a class="btn light sm" href="' + ans.href + '" style="margin-top:8px">Open the ' + (ans.href.includes('units') ? 'unit converter' : 'calculator') + '</a></div>';
   if (q) {
+    if (!ans) h += '<div id="hgem"></div>';
     const r0 = res[0] && res[0].full && res[0].href.startsWith('#/ref/') ? REF.find((r) => '#/ref/' + r[0] === res[0].href) : null;
     if (r0) h += '<div class="card hbest"><div class="muted">Best match · ' + esc(r0[1]) + '</div><h2>' + esc(r0[2]) + '</h2><div class="refbody">' + r0[4] + '</div><p class="muted" style="margin:8px 0 0">Rules of thumb for site use. The drawings, specification and engineer govern on a real job.</p></div>';
     if (!ans) h += '<div id="hlib"></div>';
@@ -202,7 +203,11 @@ function viewSearch(raw) {
   shell('search', h);
   bindSearchBox();
   if (!q) $('#hsq').focus();
-  if (q && !ans) { libSearchInto('#hlib', q); wikiInto('#hwiki', q); }
+  if (q && !ans) {
+    libSearchInto('#hlib', q); wikiInto('#hwiki', q);
+    const gc = gemCfg();
+    if (gc.key || looksLikeQuestion(q)) gemAnswerInto('#hgem', q, !!gc.key && gc.auto && looksLikeQuestion(q));
+  }
 }
 
 // ---- reference library pages

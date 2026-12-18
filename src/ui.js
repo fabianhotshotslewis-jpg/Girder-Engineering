@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -1118,11 +1118,13 @@ function viewSettings() {
     '<label class="f"><span>Bar sizes for new calculations</span><select id="sbz"><option value="metric"' + (S.bars !== 'imperial' ? ' selected' : '') + '>Metric (10, 12, 16 mm …)</option><option value="imperial"' + (S.bars === 'imperial' ? ' selected' : '') + '>Imperial (#3, #4, #5 …)</option></select></label>' +
     '<button class="btn" id="ss">Save</button></div>' +
     '<div class="card"><h2>Backup</h2><p class="muted">Your projects are kept on this device. Export a backup file regularly, or set an automatic backup folder in the Windows app.</p><div class="row"><button class="btn sec" id="ex">Export backup</button><label class="btn light" style="cursor:pointer">Import backup<input type="file" id="im" accept=".json" style="display:none"></label></div><div id="auto"></div></div>' +
+    gemSettingsHtml() +
     '<div class="card"><h2>Engineering tools</h2><p class="muted">Design calculations to the codes, quick design, drawing check and the code library. Hidden unless you turn them on.</p><label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="seng"' + (S.eng ? ' checked' : '') + '> Show the engineering tools</label></div>' +
     '<div class="card"><h2>Cloud sync</h2><div id="syncbox"></div></div>' +
     '<div class="card"><h2>Updates</h2><p>Version <b>' + APP_VERSION + '</b></p><div id="upd"></div></div></div>' +
     '<div class="card manual" id="manual"><h2>User manual</h2>' + MANUAL + '</div>';
   shell('settings', h);
+  bindGemSettings();
   $('#seng').onchange = (e) => { S.eng = e.target.checked; save(); toast(S.eng ? 'Engineering tools shown' : 'Engineering tools hidden'); viewSettings(); };
   $('#ss').onclick = () => { S.name = $('#sn').value.trim() || S.name; S.role = $('#sr').value.trim(); S.bars = $('#sbz').value; save(); toast('Settings saved'); };
   $('#ex').onclick = () => download('GIRDER-backup-' + today() + '.json', JSON.stringify(DB, null, 1));
@@ -1192,6 +1194,7 @@ const MANUAL = `
 <p><b>Measure log</b> (on Home under Calculators) keeps measurements taken on site, by school or site. Type sizes in metres, millimetres or feet and inches. Tick one or more and tap <b>Use in a calculator</b>: GIRDER fills in the sizes for you. Ticking several adds them together, for example the lengths of several walls, so only calculators that use a total length or area are offered. The log syncs between devices with everything else.</p>
 <p><b>Send to TALLYMARK</b> (on every materials calculator and materials estimate) sends the materials list to TALLYMARK to be priced. GIRDER shows a link code; in TALLYMARK click <b>From GIRDER</b> in the bill and type that code the first time. Each list arrives as its own section. This needs an internet connection.</p>
 <p><b>My library</b> (under Look things up) holds your own PDFs — school standards, specifications, contract conditions, code books you own. Tap <b>Add PDFs</b>; GIRDER reads the text once and keeps the files on that device. Search then shows <b>In your library</b> results with the document and page; tap one to open the page, and <b>Text of this page</b> shows the words you searched for highlighted. A scanned PDF has no text until you tap <b>Read with text recognition</b> (needs internet the first time). Files are kept per device, so add them on each device you use.</p>
+<p><b>Gemini answers.</b> With your own Gemini key (Settings → Gemini answers), Search gives a written answer to questions such as <i>can I take down the props under a slab at 14 days?</i> Gemini is given the matching topics from GIRDER's library and the matching pages from your own documents, and says which it used; if <b>Let Gemini search the web too</b> is on, it can also look things up on the web and lists those sources. Type a follow-up in the box under the answer to carry on. With <b>Answer questions automatically</b> on, questions get an answer straight away; otherwise tap <b>Ask Gemini</b>. To get a key, open aistudio.google.com, sign in with your Google account and choose <b>Get API key</b>. The key stays on the device where you enter it. AI answers can be wrong: check anything important against the drawings, specification and engineer.</p>
 <p>When the device is online, Search also shows <b>From Wikipedia</b>: short summaries of matching articles, with a link to read more. They are general reference, not site rules.</p>
 <p><b>Site safety (OSHA)</b> and <b>Hurricane-resistant building (FEMA)</b> are plain-language guides drawn from US government publications (OSHA construction safety rules, and FEMA's hurricane building guides), each with a link to the original.</p>
 <p><b>Look things up</b> also holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
