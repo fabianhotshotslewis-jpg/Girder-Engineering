@@ -4,6 +4,8 @@
 const engOn = () => !!DB.settings.eng;
 function hubTools() {
   const T = [
+    ['#/photo', '📷', 'Measure from a photo', 'Bar spacing, laps and distances', 'photo picture camera measure bar spacing rebar links lap distance marker card', 'On site'],
+    ['#/prepour', '🧾', 'Pre-pour rebar check', 'Steel against the drawing before a pour', 'pre-pour prepour rebar steel check inspection drawing spacing cover lap links pour concrete', 'On site'],
     ['#/calc/calc', '🧮', 'Calculator', 'Scientific calculator, works with feet and inches', 'calculator maths math add multiply scientific sin cos tan square root', 'Calculators'],
     ['#/calc/concrete', '▦', 'Concrete', 'Volume, bags of cement, sand and stone', 'concrete volume cement bags sand stone mix yards cubic', 'Calculators'],
     ['#/calc/blocks', '▤', 'Blocks', 'Blocks, mortar and core fill for a wall', 'blocks wall mortar core fill openings how many blocks', 'Calculators'],
@@ -28,7 +30,7 @@ function hubTools() {
   }
   return T;
 }
-const HUB_GROUPS = ['Calculators', 'Conversions', 'Materials', 'Site guide', 'Engineering tools'];
+const HUB_GROUPS = ['On site', 'Calculators', 'Conversions', 'Materials', 'Site guide', 'Engineering tools'];
 const tileHtml = ([href, icon, title, sub]) => '<a class="htile" href="' + href + '"><i>' + esc(icon) + '</i><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></a>';
 function searchBox(q) { return '<form class="hsearch" id="hsf"><input id="hsq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search or convert, e.g. 3000 psi to MPa" value="' + esc(q || '') + '"><button class="btn" type="submit">Search</button></form>'; }
 function bindSearchBox() { const f = $('#hsf'); if (f) f.onsubmit = (e) => { e.preventDefault(); const q = $('#hsq').value.trim(); if (q) go('#/search/' + encodeURIComponent(q)); }; }

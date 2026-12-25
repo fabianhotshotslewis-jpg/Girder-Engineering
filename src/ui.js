@@ -1,7 +1,7 @@
 /* GIRDER user interface */
 (function () {
 'use strict';
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.4.0';
 const KEY = 'girder.v1';
 const E = window.GE;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -73,7 +73,10 @@ function mergeDB(local, remote) {
   const ms = {};
   for (const e of (remote.measures || []).concat(local.measures || [])) { if (!ms[e.id] || newer(e.updated, ms[e.id].updated)) ms[e.id] = e; }
   const measures = Object.values(ms).filter(alive);
-  return Object.assign({}, local, { projects, estimates, drawings, measures, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
+  const pp = {};
+  for (const e of (remote.prepours || []).concat(local.prepours || [])) { if (!pp[e.id] || newer(e.updated, pp[e.id].updated)) pp[e.id] = e; }
+  const prepours = Object.values(pp).filter(alive);
+  return Object.assign({}, local, { projects, estimates, drawings, measures, prepours, deleted: Object.entries(del).map(([id, at]) => ({ id, at })).slice(-2000) });
 }
 async function syncNow(manual) {
   const code = syncCfg().code;
@@ -84,13 +87,13 @@ async function syncNow(manual) {
   try {
     load();
     const remote = await sbGet(code);
-    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.measures || []) + JSON.stringify(DB.deleted || []);
+    const before = JSON.stringify(DB.projects) + JSON.stringify(DB.estimates || []) + JSON.stringify(DB.drawings || []) + JSON.stringify(DB.measures || []) + JSON.stringify(DB.prepours || []) + JSON.stringify(DB.deleted || []);
     const merged = mergeDB(DB, remote);
-    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.measures || []) + JSON.stringify(merged.deleted || []);
+    const changedHere = before !== JSON.stringify(merged.projects) + JSON.stringify(merged.estimates || []) + JSON.stringify(merged.drawings || []) + JSON.stringify(merged.measures || []) + JSON.stringify(merged.prepours || []) + JSON.stringify(merged.deleted || []);
     DB = merged;
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* full */ }
-    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], measures: DB.measures || [], deleted: DB.deleted || [] };
-    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.measures || []) !== JSON.stringify(out.measures) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
+    const out = { app: 'GIRDER', version: APP_VERSION, projects: DB.projects, estimates: DB.estimates || [], drawings: DB.drawings || [], measures: DB.measures || [], prepours: DB.prepours || [], deleted: DB.deleted || [] };
+    if (!remote || JSON.stringify(remote.projects) !== JSON.stringify(out.projects) || JSON.stringify(remote.estimates || []) !== JSON.stringify(out.estimates) || JSON.stringify(remote.drawings || []) !== JSON.stringify(out.drawings) || JSON.stringify(remote.measures || []) !== JSON.stringify(out.measures) || JSON.stringify(remote.prepours || []) !== JSON.stringify(out.prepours) || JSON.stringify(remote.deleted || []) !== JSON.stringify(out.deleted)) await sbPut(code, out);
     syncState = { status: 'ok', at: new Date(), busy: false, err: '' };
     syncSet({ last: new Date().toISOString() });
     if (changedHere && canRerender()) render(); else paintSync();
@@ -636,6 +639,8 @@ function render() {
   if (r[0] === 'ref') return viewRef(r[1], r[2]);
   if (r[0] === 'm') return viewMCalc(r[1]);
   if (r[0] === 'log') return viewLog();
+  if (r[0] === 'photo') return viewPhoto(r[1], r[2]);
+  if (r[0] === 'prepour') return viewPrepour(r[1], r[2]);
   if (r[0] === 'library') return viewLibrary(r[1], r[2]);
   if (r[0] === 'projects') return viewHome();
   if (r[0] === 'settings') return viewSettings();
@@ -1199,6 +1204,20 @@ const MANUAL = `
 <p><b>Site safety (OSHA)</b> and <b>Hurricane-resistant building (FEMA)</b> are plain-language guides drawn from US government publications (OSHA construction safety rules, and FEMA's hurricane building guides), each with a link to the original.</p>
 <p><b>Look things up</b> also holds reference topics by subject: concrete, steel and rebar, blocks and render, roofs and timber, earthworks and drainage, finishes, weights and sizes, contracts and site, and words and meanings. These are rules of thumb; the drawings, specification and engineer govern on a real job.</p>
 <p><b>Engineering tools</b> (projects and code calculations, quick design, drawing check, code library) are hidden. Turn them on in Settings → Engineering tools; the sections below on those tools apply once they are shown.</p>
+</div></details>
+<details class="info"><summary>Measuring from a photo</summary><div>
+<p>Open <b>Measure from a photo</b> on Home, under On site. It gives bar spacing, lap lengths and other distances from a photo that has something of known size in it. It works without a signal.</p>
+<ol><li>Print the <a href="https://fabianhotshotslewis-jpg.github.io/Girder-Engineering/card/GIRDER-marker-card.pdf" target="_blank" rel="noopener">marker card</a> at 100% (actual size). Measure the black square with a ruler. If it is not 140 mm, enter its real size on the screen.</li>
+<li>Lay the card flat on the bars, in the same layer as the ones you are measuring. Stand 1 to 1.5 m away, as square-on as you can, and use the normal 1× camera.</li>
+<li>Take or choose the photo. GIRDER finds the card and outlines it in green. If it cannot, drag the four corners into place and tap <b>Corners are set</b>.</li>
+<li>For <b>Bar spacing</b>, tap the middle of each bar in order, straight across. For <b>One distance</b>, tap one end, then the other. Drag a point to adjust it. Pinch to zoom.</li></ol>
+<p>Each reading has a “give or take” figure. It allows for the photo, your taps and a small height difference between the card and the bars. It does not cover a card lying in the wrong layer, so check a few readings against your tape. A Letter sheet, an A4 sheet, another rectangle or one known length can be used in place of the card.</p>
+</div></details>
+<details class="info"><summary>Pre-pour rebar check</summary><div>
+<p>Open <b>Pre-pour rebar check</b> on Home, under On site, and choose <b>New check</b>.</p>
+<ol><li>Enter the school, what is being poured and its name.</li><li>Enter what the drawing says: bar sizes, spacing, number, laps and cover. Tick <b>Does not apply</b> for anything the element does not have. Set the allowances to match your specification.</li><li>For each item, type your tape reading or tap <b>Measure</b> to take it from a photo.</li><li>Go through the list under <b>Look over the work</b>. Mark each line OK, Problem or Does not apply, and add photos.</li></ol>
+<p>A photo reading that is too close to the limit is marked <b>Too close: use the tape</b>. The result at the top is <b>Do not pour</b> if anything fails, <b>Not finished</b> while anything is open, and <b>Ready for the engineer to inspect</b> when everything agrees. The engineer gives approval to pour.</p>
+<p><b>Share the result</b> sends the problems as text. <b>Print</b> makes a sheet with the photos (on the computer). Checks sync between devices; photos stay on the device that took them.</p>
 </div></details>
 <details class="info"><summary>Checking a structural drawing (PDF)</summary><div>
 <p>Open <b>Drawing check</b> and tap <b>Upload a drawing</b>. Choose the structural drawing as a PDF, or a photo of it. GIRDER shows the drawing on the left and lists every footing, column, beam, lintel and slab it found on the right.</p>

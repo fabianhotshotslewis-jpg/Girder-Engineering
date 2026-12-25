@@ -40,6 +40,9 @@ jobs:
           # launcher icon from the GIRDER icon
           rm -rf android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable-v24 android/app/src/main/res/drawable/ic_launcher_background.xml 2>/dev/null || true
           for d in android/app/src/main/res/mipmap-*; do cp icon.png $d/ic_launcher.png; cp icon.png $d/ic_launcher_round.png; cp icon.png $d/ic_launcher_foreground.png; done
+          # let "Take a photo" find the phone's camera app (Android 11 and later hide it otherwise)
+          sed -i 's#</manifest>#<queries><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries></manifest>#' android/app/src/main/AndroidManifest.xml
+          grep -q IMAGE_CAPTURE android/app/src/main/AndroidManifest.xml
           # newer build each run so it installs over the old one
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
       - name: Build signed APK
